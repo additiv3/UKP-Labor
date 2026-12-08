@@ -87,6 +87,16 @@ export const FORMULA_CATALOG: CatalogGroup[] = [
     ],
   },
   {
+    title: 'Pulspicker',
+    intro:
+      'Die Quelle läuft mit der Grundfrequenz f_rep, der Pulspicker lässt jeden N_PP-ten Puls (bzw. Burst) durch. Die Pulsenergie bleibt die der Grundfrequenz; P_avg (nach dem Pulspicker), Pulsabstand und Pulse pro Ort rechnen mit f_eff. Grenzwerte f_rep,min/max gelten für f_rep.',
+    entries: [
+      { name: 'Effektive Repetitionsrate', tex: FORMULAS.fEff },
+      { name: 'Pulsenergie und Pulsabstand', tex: FORMULAS.ePulsPP },
+      { name: 'Leistung der Quelle bei Grundfrequenz', tex: FORMULAS.pGrund, note: 'Vergleich mit P_max der Laserquelle' },
+    ],
+  },
+  {
     title: 'Auswertehilfen',
     entries: [
       {

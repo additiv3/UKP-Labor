@@ -93,6 +93,10 @@ export const experimentsRepo = {
   async bySeries(seriesId: string): Promise<Experiment[]> {
     return db.experiments.where('seriesId').equals(seriesId).filter(alive).toArray();
   },
+  /** Alle Versuche inkl. gelöschter (Nummernvergabe, Probenfelder, Bezüge in einem Durchgang). */
+  async all(): Promise<Experiment[]> {
+    return db.experiments.toArray();
+  },
   /** Alle Versuchs-IDs inkl. gelöschter (damit keine Nummer doppelt vergeben wird). */
   async allVersuchsIds(): Promise<string[]> {
     return (await db.experiments.toArray()).map((e) => e.versuchsId);

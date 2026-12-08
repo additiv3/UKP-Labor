@@ -2,7 +2,7 @@ import { SYNC_TABLES } from '../../data/types';
 import { TABLE_LABEL } from '../../data/labels';
 import type { MergePlan } from '../../core/exchange/importMerge';
 import { totalCounts } from '../../core/exchange/importMerge';
-import type { ExportFile, ValidationIssue } from '../../core/exchange/schema';
+import type { ExportFile, ValidationIssue } from '../../core/exchange/format';
 
 function dt(iso: string): string {
   const d = new Date(iso);

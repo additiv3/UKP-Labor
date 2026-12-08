@@ -8,15 +8,23 @@ import {
   BETRIEBS_STATUS,
   COMPONENT_TYPES,
   MATERIAL_CLASSES,
+  MESSORTE,
+  RASTER_PARAMETER,
+  SCHRAFFUR_FUELLUNGEN,
+  SCHRAFFUR_RICHTUNGEN,
   STATION_ARTEN,
   SYNC_TABLES,
+  TEILFELD_FEST,
+  TEILFELD_OBJEKTE,
   W0_QUELLEN,
-  type SyncEntityMap,
   type SyncTable,
 } from '../../data/types';
 import { upgradeData } from './migrate';
+import { APP_ID, emptyData, type ParseResult, type ValidationIssue } from './format';
 
-export const APP_ID = 'ukp-labor';
+// zod-freie Teile des Formats (für bestehende Importe weiter von hier erreichbar)
+export { APP_ID, emptyData };
+export type { ExportData, ExportFile, ParseResult, ValidationIssue } from './format';
 
 const uuidish = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isoDateTime = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'kein gültiger Zeitstempel');
@@ -147,7 +155,9 @@ export const materialSchema = z.looseObject({
   dichte: optNum,
   waermeleitfaehigkeit: optNum,
   schmelzTemp: optNum,
+  waermekapazitaet: optNum,
   notizen: optStr,
+  belege,
   seed: z.boolean().optional(),
 });
 
@@ -184,7 +194,44 @@ export const versuchsartSchema = z.looseObject({
   kuerzel: z.string().min(1, 'Kürzel fehlt'),
   name: z.string(),
   beschreibung: optStr,
+  brauchtW0: z.boolean().optional(),
+  leistungsmessung: z.boolean().optional(),
+  vorlage: optStr,
   seed: z.boolean().optional(),
+});
+
+const rasterAchseSchema = z.looseObject({
+  parameter: z.enum(RASTER_PARAMETER).optional(),
+  name: optStr,
+  start: optNum,
+  schritt: optNum,
+  anzahl: optNum,
+  werte: z.array(num).optional(),
+  abstand: optNum,
+});
+
+const teilfeldSchema = z.looseObject({
+  id: z.string().min(1, 'Teilfeld-ID fehlt'),
+  name: optStr,
+  objekt: z.enum(TEILFELD_OBJEKTE).optional(),
+  objektGroesse: optNum,
+  fest: z.partialRecord(z.enum(TEILFELD_FEST), num).optional(),
+  x: rasterAchseSchema.optional(),
+  y: rasterAchseSchema.optional(),
+  kopien: optNum,
+  x0: optNum,
+  y0: optNum,
+  kopienAbstand: optNum,
+  notiz: optStr,
+});
+
+const schraffurSchema = z.looseObject({
+  winkel: optNum,
+  richtung: z.enum(SCHRAFFUR_RICHTUNGEN).optional(),
+  winkelversatz: optNum,
+  fuellung: z.enum(SCHRAFFUR_FUELLUNGEN).optional(),
+  skywriting: optStr,
+  sonstiges: optStr,
 });
 
 export const seriesSchema = z.looseObject({
@@ -219,6 +266,7 @@ export const experimentSchema = z.looseObject({
     pAvg: optNum,
     ePuls: optNum,
     fRep: optNum,
+    ppTeiler: optNum,
     burst: z.looseObject({ anzahl: optNum, freq: optNum, info: optStr }).optional(),
     transmission: optNum,
     w0: optNum,
@@ -231,10 +279,38 @@ export const experimentSchema = z.looseObject({
     hatch: optNum,
     nPulse: optNum,
     ueberfahrten: optNum,
+    teilfelder: z.array(teilfeldSchema).optional(),
+    schraffur: schraffurSchema.optional(),
     strategie: optStr,
     atmosphaere: optStr,
     absaugung: optStr,
   }),
+  bezug: z.array(z.string()).optional(),
+  messung: z
+    .looseObject({
+      geraetId: optStr,
+      geraet: optStr,
+      ort: z.enum(MESSORTE).optional(),
+      sollgroesse: optStr,
+      sollwerte: optStr,
+      datei: optStr,
+    })
+    .optional(),
+  kalibrierung: z
+    .looseObject({
+      einheit: optStr,
+      punkte: z.array(z.looseObject({ soll: num, p: num })),
+      gueltig: optStr,
+    })
+    .optional(),
+  tagesCheck: z
+    .looseObject({
+      fokusZ0: optNum,
+      fokusNotiz: optStr,
+      marken: optStr,
+      kontrolle: z.array(z.looseObject({ ePuls: optNum, soll: optNum, pGemessen: optNum })).optional(),
+    })
+    .optional(),
   abgeleitet: z.looseObject({ formelVersion: z.string(), werte: z.record(z.string(), num) }).optional(),
   bemerkung: optStr,
   tags: z.array(z.string()),
@@ -273,36 +349,6 @@ export const exportHeaderSchema = z.looseObject({
   data: z.looseObject(Object.fromEntries(SYNC_TABLES.map((t) => [t, z.array(z.unknown()).optional()]))),
 });
 
-export type ExportData = { [K in SyncTable]: SyncEntityMap[K][] };
-
-export interface ExportFile {
-  app: typeof APP_ID;
-  schemaVersion: number;
-  formelVersion: string;
-  exportedAt: string;
-  deviceId: string;
-  deviceName?: string;
-  data: ExportData;
-}
-
-export function emptyData(): ExportData {
-  return { systems: [], components: [], materials: [], litValues: [], samples: [], versuchsarten: [], series: [], experiments: [], notes: [] };
-}
-
-export interface ValidationIssue {
-  table: SyncTable | 'datei';
-  index?: number;
-  id?: string;
-  message: string;
-}
-
-export interface ParseResult {
-  file?: ExportFile;
-  /** ungültige Datensätze werden übersprungen und hier gemeldet */
-  issues: ValidationIssue[];
-  /** fataler Fehler (Datei unbrauchbar) */
-  fatal?: string;
-}
 
 /** JSON-Text prüfen. Ungültige Einzeldatensätze werden übersprungen, die Datei bleibt nutzbar. */
 export function parseExport(text: string, currentSchemaVersion: number): ParseResult {

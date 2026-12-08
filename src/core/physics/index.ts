@@ -5,6 +5,7 @@ export * from './beam';
 export * from './scan';
 export * from './ablation';
 export * from './burst';
+export * from './pulsepicker';
 export * from './fit';
 export * from './derive';
 export { FORMEL_VERSION } from './version';

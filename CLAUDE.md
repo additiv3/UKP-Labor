@@ -12,7 +12,9 @@ als Datei exportieren, um es mit dem Hauptlogbuch am Laptop zusammenzuführen.
 1. **Keine Nutzerdaten im Repo, kein Backend, keine Cloud, keine Telemetrie.** Daten liegen nur in IndexedDB
    des jeweiligen Geräts und verlassen es nur per Export durch den Nutzer. Das Repo ist öffentlich.
 2. **Keine Messergebnisse/Rohdaten in der App.** Nur eingestellte Parameter, abgeleitete Werte, kurze Bemerkungen
-   und die Versuchs-ID als Verweis auf externe Dateien.
+   und die Versuchs-ID als Verweis auf externe Dateien. **Ausnahme (ab 0.13, vom Nutzer entschieden):** die Stützpunkte
+   einer Leistungskurve (Sollwert → P) im PWR-Versuch und einzelne Leistungskontrollen im Tages-Check, weil die App daraus
+   Sollwerte berechnet. Die Messdatei bleibt maßgeblich.
 3. **Rechenkern = reine Funktionen in `src/core/physics/`, intern SI-Einheiten, vollständig getestet** (Vitest)
    gegen die Referenzwerte in `docs/04_formeln.md`. Keine Formel ohne Test.
 4. **Jeder Datensatz:** `id` (UUID v4), `createdAt`, `updatedAt` (ISO 8601), `deleted` (Tombstone, nie hart löschen

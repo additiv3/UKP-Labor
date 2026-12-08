@@ -13,7 +13,7 @@ export function ArtAbfrage({ title, onPick, onCancel }: { title: string; onPick:
   return (
     <div className="notice" role="dialog" aria-label={title}>
       <strong>{title}</strong>
-      <p className="muted small">Die Art ist Teil der Versuchs-ID (Reihe-Art-Nummer). Die ID bleibt danach bestehen, auch wenn die Art später geändert wird.</p>
+      <p className="muted small">Die Art ist Teil der Versuchs-ID (Reihe-Art-Nummer). Bis zum ersten Export folgt die ID einem Wechsel von Art oder Reihe, danach bleibt sie fest.</p>
       {arten.length === 0 ? (
         <p>
           Keine Versuchsarten vorhanden. <Link to="/logbuch/arten">Versuchsart anlegen</Link>

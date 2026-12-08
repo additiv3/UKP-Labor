@@ -4,29 +4,26 @@
  */
 import type { Experiment } from '../../data/types';
 import { experimentSnapshot } from '../logbook';
-import type { ExportData } from './schema';
+import { effectiveRepRate, pickerDivider } from '../physics/pulsepicker';
+import { schraffurText, teilfelderPunkte, teilfelderText } from '../teilfelder';
+import { kalibrierungText, kontrolleText, kurveFuerVersuch } from '../leistungskurve';
+import type { ExportData } from './format';
+import { csvField, csvNumber } from './csv';
+
+export { csvField, csvNumber };
 
 export const CSV_COLUMNS = [
   'versuchsId', 'art', 'datum', 'reihe', 'material', 'probe', 'probenFeld', 'anlage', 'station', 'laser', 'optik',
-  'lambda_nm', 'tau_fs', 'pAvg_W', 'ePuls_uJ', 'fRep_kHz', 'transmission', 'w0_um', 'w0Quelle', 'w0Beleg', 'fokuslage_um',
-  'v_mm_s', 'pulsabstand_um', 'hatch_um', 'nPulse', 'ueberfahrten', 'F0_J_cm2', 'OL', 'N2D', 'burstN', 'fBurst_MHz', 'F0Sub_J_cm2',
-  'strategie', 'atmosphaere', 'tags', 'status', 'bemerkung', 'id', 'updatedAt',
+  'lambda_nm', 'tau_fs', 'pAvg_W', 'ePuls_uJ', 'fRep_kHz', 'ppTeiler', 'fEff_kHz', 'transmission', 'w0_um', 'w0Quelle',
+  'w0Beleg', 'm2', 'fokuslage_um', 'v_mm_s', 'pulsabstand_um', 'hatch_um', 'nPulse', 'ueberfahrten', 'teilfelder', 'punkte', 'schraffur',
+  'F0_J_cm2',
+  'OL', 'N2D', 'burstN', 'fBurst_MHz', 'F0Sub_J_cm2', 'strategie', 'atmosphaere', 'absaugung', 'bezug', 'messgeraet',
+  'messort', 'sollgroesse', 'sollwerte', 'kurvenDatei', 'kalibrierung', 'fokusZ0_mm', 'marken', 'leistungskontrolle', 'tags', 'status', 'bemerkung', 'id', 'updatedAt',
 ] as const;
 
-/** Zahl mit Dezimalpunkt, max. 10 signifikante Stellen, ohne Exponent bei üblichen Größen. */
-export function csvNumber(x: number | undefined, scale = 1): string {
-  if (x === undefined || !Number.isFinite(x)) return '';
-  const v = Number((x * scale).toPrecision(10));
-  const s = String(v);
-  if (!/e/i.test(s)) return s;
-  // sehr kleine/große Werte: ausgeschrieben, damit Excel/pandas es sicher lesen
-  return v.toFixed(Math.min(20, Math.max(0, -Math.floor(Math.log10(Math.abs(v))) + 9))).replace(/\.?0+$/, '');
-}
-
-/** Feld quoten, wenn nötig (Trennzeichen, Anführungszeichen, Zeilenumbruch). */
-export function csvField(s: string | undefined): string {
-  const t = s ?? '';
-  return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+/** Einheit des Sollwerts: eigene Kurve, sonst die Kurve des ersten Bezugs. */
+function kurvenEinheit(e: Experiment, d: ExportData): string | undefined {
+  return e.kalibrierung?.einheit ?? kurveFuerVersuch(e, d.experiments)?.einheit;
 }
 
 function row(e: Experiment, d: ExportData): string[] {
@@ -37,6 +34,8 @@ function row(e: Experiment, d: ExportData): string[] {
   };
   // Snapshot bevorzugen (Stand beim Speichern); fehlt er, neu berechnen.
   const w = e.abgeleitet?.werte ?? experimentSnapshot(p).werte;
+  const m = e.messung;
+  const geraet = [name(d.components, m?.geraetId, (c) => c.name), m?.geraet].filter(Boolean).join(', ');
   return [
     e.versuchsId,
     name(d.versuchsarten, e.versuchsartId, (a) => a.kuerzel),
@@ -54,16 +53,22 @@ function row(e: Experiment, d: ExportData): string[] {
     csvNumber(p.pAvg ?? w.pAvgQuelle),
     csvNumber(p.ePuls ?? w.ePulsQuelle, 1e6),
     csvNumber(p.fRep, 1e-3),
+    csvNumber(pickerDivider(p.ppTeiler)),
+    csvNumber(effectiveRepRate(p.fRep, p.ppTeiler), 1e-3),
     csvNumber(p.transmission),
-    csvNumber(p.w0, 1e6),
+    csvNumber(p.w0Quelle === 'keine' ? undefined : p.w0, 1e6),
     p.w0Quelle ?? '',
     p.w0Beleg ?? '',
+    csvNumber(p.m2),
     csvNumber(p.fokuslage, 1e6),
     csvNumber(p.v, 1e3),
     csvNumber(p.pulsabstand ?? w.dx, 1e6),
     csvNumber(p.hatch, 1e6),
     csvNumber(p.nPulse),
     csvNumber(p.ueberfahrten),
+    teilfelderText(p.teilfelder) ?? '',
+    csvNumber(teilfelderPunkte(p.teilfelder)),
+    schraffurText(p.schraffur) ?? '',
     csvNumber(w.F0, 1e-4),
     csvNumber(w.OL),
     csvNumber(w.N2D),
@@ -72,6 +77,17 @@ function row(e: Experiment, d: ExportData): string[] {
     csvNumber(w.F0Sub, 1e-4),
     p.strategie ?? '',
     p.atmosphaere ?? '',
+    p.absaugung ?? '',
+    (e.bezug ?? []).join(','),
+    geraet,
+    m?.ort ?? '',
+    m?.sollgroesse ?? '',
+    m?.sollwerte ?? '',
+    m?.datei ?? '',
+    kalibrierungText(e.kalibrierung) ?? '',
+    csvNumber(e.tagesCheck?.fokusZ0, 1e3),
+    e.tagesCheck?.marken ?? '',
+    kontrolleText(e.tagesCheck?.kontrolle, kurvenEinheit(e, d)) ?? '',
     e.tags.join(','),
     e.status,
     e.bemerkung ?? '',

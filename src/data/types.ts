@@ -214,7 +214,11 @@ export interface Material extends Base {
   waermeleitfaehigkeit?: number;
   /** K */
   schmelzTemp?: number;
+  /** J/(kg·K) — spezifische Wärmekapazität c_p (ab Schema 5) */
+  waermekapazitaet?: number;
   notizen?: string;
+  /** Herkunft der Stoffdaten je Feldname (z. B. `waermekapazitaet`), ab Schema 5 */
+  belege?: Belege;
   /** Teil der mitgelieferten Startbibliothek */
   seed?: boolean;
 }
@@ -263,6 +267,18 @@ export interface Versuchsart extends Base {
   kuerzel: string;
   name: string;
   beschreibung?: string;
+  /**
+   * Braucht der Versuch einen Fokusradius w₀? Fehlt → true. Bei false (z. B. PWR) ist der w₀-Block eingeklappt, w₀ wird
+   * nicht vorbelegt und Fluenz-/Kaustikwerte entfallen, solange kein w₀ eingetragen ist.
+   */
+  brauchtW0?: boolean;
+  /** Zeigt die Felder der Leistungsmessung (Messgerät, Messort, Sollgröße, Kurvendatei). Fehlt → false. */
+  leistungsmessung?: boolean;
+  /**
+   * Vorlage für die Bemerkung neuer Versuche dieser Art (ab Schema 5). Platzhalter in spitzen Klammern (`<Motorspannung>`)
+   * gelten als offen, bis sie ersetzt sind; die App warnt bei durchgeführten Versuchen.
+   */
+  vorlage?: string;
   /** Teil der mitgelieferten Startliste */
   seed?: boolean;
 }
@@ -280,8 +296,108 @@ export interface Series extends Base {
   standardVersuchsartId?: string;
 }
 
-export const W0_QUELLEN = ['datenblatt', 'berechnet', 'd2', 'gemessen', 'geschaetzt'] as const;
+/**
+ * Herkunft von w₀. „uebernommen“ = von Kollegen bzw. aus einem Vorversuch übernommen (Beleg als Freitext/Versuchs-ID),
+ * „keine“ = bewusst nicht angegeben (w₀ bleibt leer und wird nicht vorbelegt, z. B. bei Leistungsmessungen).
+ */
+export const W0_QUELLEN = ['datenblatt', 'berechnet', 'd2', 'gemessen', 'uebernommen', 'geschaetzt', 'keine'] as const;
 export type W0Quelle = (typeof W0_QUELLEN)[number];
+
+/**
+ * Parameter, die eine Rasterachse variieren kann (`wiederholung` = gleiche Einstellung mehrfach, `sonstig` = Freitext).
+ * Ab Schema 5 auch Pulsabstand, Hatch, „Δx = h“ (beide gleich, v folgt aus f_eff) und Überfahrten.
+ */
+export const RASTER_PARAMETER = [
+  'ePuls',
+  'pAvg',
+  'transmission',
+  'nPulse',
+  'ueberfahrten',
+  'fokuslage',
+  'v',
+  'pulsabstand',
+  'hatch',
+  'pulsabstandHatch',
+  'fRep',
+  'ppTeiler',
+  'wiederholung',
+  'sonstig',
+] as const;
+export type RasterParameter = (typeof RASTER_PARAMETER)[number];
+
+/** Eine Achse eines Punkt-/Parameterrasters auf der Probe. */
+export interface RasterAchse {
+  parameter?: RasterParameter;
+  /** Name der Größe bei `sonstig` */
+  name?: string;
+  /** Startwert in SI der Größe (bei `sonstig` ohne Einheit) */
+  start?: number;
+  /** Schrittweite Δ in SI (negativ = absteigend) */
+  schritt?: number;
+  /** Anzahl Punkte entlang der Achse */
+  anzahl?: number;
+  /** Werteliste in SI statt Start/Δ/Anzahl (z. B. N = 1, 2, 5, 10), ab Schema 5; hat Vorrang */
+  werte?: number[];
+  /** m — Abstand der Punkte (Pitch) */
+  abstand?: number;
+}
+
+/** Punkt-/Parameterraster (z. B. x = E_p 4…40 µJ, y = Wiederholung 5×, Pitch 100 µm). */
+export interface Raster {
+  x?: RasterAchse;
+  y?: RasterAchse;
+  /** Anzahl Kopien des ganzen Rasters */
+  kopien?: number;
+}
+
+/** Bearbeitetes Objekt je Rasterpunkt: Einzelpunkt (Krater), Linie oder Fläche (Quadrat mit Schraffur). */
+export const TEILFELD_OBJEKTE = ['punkt', 'linie', 'flaeche'] as const;
+export type TeilfeldObjekt = (typeof TEILFELD_OBJEKTE)[number];
+
+/** Werte, die ein Teilfeld fest einstellen kann (überschreiben die Grundeinstellung des Versuchs). */
+export const TEILFELD_FEST = ['ePuls', 'pAvg', 'transmission', 'nPulse', 'ueberfahrten', 'fokuslage', 'v', 'pulsabstand', 'hatch', 'ppTeiler'] as const;
+export type TeilfeldFestKey = (typeof TEILFELD_FEST)[number];
+
+/**
+ * Teilfeld eines Versuchs auf der Probe (ab Schema 5, ersetzt `params.raster`): z. B. „A“ (N = 1, E 4…40 µJ × 5 Wdh.) oder
+ * „D1“ (Quadrate 0,4 mm, E × Δx = h). Ein Versuch hat beliebig viele Teilfelder; die App erzeugt daraus den Parameterplan.
+ */
+export interface Teilfeld extends Raster {
+  /** innerhalb des Versuchs eindeutig und stabil (`t1`, `t2` …) */
+  id: string;
+  /** Kurzname, z. B. „A“, „B1“, „D1“ (Teil der Objektnamen im Plan) */
+  name?: string;
+  objekt?: TeilfeldObjekt;
+  /** m — Länge der Linie bzw. Kantenlänge des Quadrats */
+  objektGroesse?: number;
+  /** feste Werte dieses Teilfelds in SI (überschreiben die Grundeinstellung) */
+  fest?: Partial<Record<TeilfeldFestKey, number>>;
+  /** m — Lage des ersten Objekts (oben links) zum Nullpunkt, x nach rechts, y nach oben */
+  x0?: number;
+  y0?: number;
+  /** m — Versatz der Kopien in x */
+  kopienAbstand?: number;
+  notiz?: string;
+}
+
+/** Schraffur (Hatch-Strategie) für Flächenabtrag, ab Schema 5. Winkel in Grad. */
+export const SCHRAFFUR_RICHTUNGEN = ['uni', 'bi'] as const;
+export type SchraffurRichtung = (typeof SCHRAFFUR_RICHTUNGEN)[number];
+export const SCHRAFFUR_FUELLUNGEN = ['fuellung', 'kontur', 'fuellung-kontur'] as const;
+export type SchraffurFuellung = (typeof SCHRAFFUR_FUELLUNGEN)[number];
+
+export interface Schraffur {
+  /** Grad (0° = Linien entlang x) */
+  winkel?: number;
+  richtung?: SchraffurRichtung;
+  /** Grad je Überfahrt; 0 = kein Versatz */
+  winkelversatz?: number;
+  fuellung?: SchraffurFuellung;
+  /** z. B. „Modus 2“, „aus“ */
+  skywriting?: string;
+  /** weitere Einstellungen der Scansoftware, z. B. „Diffusionsfaktor 1“ */
+  sonstiges?: string;
+}
 
 export interface ExperimentParams {
   /** m */
@@ -292,15 +408,17 @@ export interface ExperimentParams {
   pAvg?: number;
   /** J */
   ePuls?: number;
-  /** Hz */
+  /** Hz — Grundfrequenz der Quelle (Grenzwerte gelten für diese) */
   fRep?: number;
+  /** Pulspicker-Teiler (ganzzahlig ≥ 1): f_eff = f_rep / Teiler; leer = 1 */
+  ppTeiler?: number;
   burst?: { anzahl?: number; freq?: number; info?: string };
   /** Abschwächung 0..1 */
   transmission?: number;
   /** m */
   w0?: number;
   w0Quelle?: W0Quelle;
-  /** Versuchs-ID der Spotmessung (Art SPOT) oder Freitext */
+  /** Versuchs-ID der Spotmessung (Art SPOT), Herkunft („von … übernommen“) oder Freitext */
   w0Beleg?: string;
   m2?: number;
   /** m, z relativ zur Oberfläche, + = über der Oberfläche */
@@ -313,9 +431,73 @@ export interface ExperimentParams {
   hatch?: number;
   nPulse?: number;
   ueberfahrten?: number;
+  /** Teilfelder auf der Probe mit Punkt-/Parameterraster (ab Schema 5; ersetzt `raster`) */
+  teilfelder?: Teilfeld[];
+  /** Schraffur für Flächenabtrag (ab Schema 5) */
+  schraffur?: Schraffur;
   strategie?: string;
   atmosphaere?: string;
   absaugung?: string;
+}
+
+/** Ort der Leistungsmessung. */
+export const MESSORTE = ['vor-scanner', 'nach-scanner', 'defokussiert', 'sonstig'] as const;
+export type MessOrt = (typeof MESSORTE)[number];
+
+/** Aufbau einer Leistungs-/Pulsenergiemessung (Art PWR u. ä.). Die Messwerte selbst bleiben in der Datei. */
+export interface Messung {
+  /** Komponente (Leistungsmesskopf/Messgerät) */
+  geraetId?: string;
+  /** Freitext (Typ, Seriennummer), wenn die Komponente nicht angelegt ist */
+  geraet?: string;
+  ort?: MessOrt;
+  /** Sollgröße, z. B. „Motorspannung“, „%-Sollwert“ */
+  sollgroesse?: string;
+  /** eingestellte Sollwerte, z. B. „0–5 V, Δ 0,5 V“ */
+  sollwerte?: string;
+  /** Datei der Kurve (Pfad/Dateiname, keine Daten) */
+  datei?: string;
+}
+
+/** Stützpunkt einer Leistungskurve: eingestellter Sollwert → gemessene mittlere Leistung. */
+export interface KalibrierPunkt {
+  /** Sollwert in der Einheit der Kurve (z. B. V) */
+  soll: number;
+  /** W */
+  p: number;
+}
+
+/**
+ * Leistungskurve (Kalibrierung) eines PWR-Versuchs, ab Schema 5. Ausnahme von „keine Messwerte in der App“: Die App rechnet
+ * daraus den Sollwert für eine Ziel-Pulsenergie. Die Frequenz der Kurve ist f_eff des Versuchs (f_rep / Teiler).
+ */
+export interface Kalibrierung {
+  /** Einheit des Sollwerts, z. B. „V“, „%“ */
+  einheit?: string;
+  punkte: KalibrierPunkt[];
+  /** Gültigkeit, z. B. „Preset 80 W / 300 kHz / 290 fs“ */
+  gueltig?: string;
+}
+
+/** Leistungskontrolle am Versuchstag (Stichprobe gegen die Kalibrierung). */
+export interface Leistungskontrolle {
+  /** J — Ziel-Pulsenergie (wie im Versuch eingegeben) */
+  ePuls?: number;
+  /** eingestellter Sollwert (Einheit der Kurve) */
+  soll?: number;
+  /** W — gemessene mittlere Leistung */
+  pGemessen?: number;
+}
+
+/** Tages-Check eines Versuchs (ab Schema 5): Fokuslage der Achse, Marken, Leistungskontrolle. */
+export interface TagesCheck {
+  /** m — Achsposition z des Fokus am Versuchstag (Tagesroutine), nicht die Fokuslage relativ zur Oberfläche */
+  fokusZ0?: number;
+  /** z. B. „Tagesroutine, Linienraster“ */
+  fokusNotiz?: string;
+  /** Orientierungsmarken, z. B. „L-Linien 20 µJ / 500 mm/s“ */
+  marken?: string;
+  kontrolle?: Leistungskontrolle[];
 }
 
 export type ExperimentStatus = 'geplant' | 'durchgefuehrt' | 'verworfen';
@@ -346,6 +528,14 @@ export interface Experiment extends Base {
   probenFeld?: string;
   materialId?: string;
   params: ExperimentParams;
+  /** Bezug auf andere Versuche (Versuchs-IDs), z. B. Kalibrierung K-PWR-001 */
+  bezug?: string[];
+  /** Aufbau der Leistungsmessung */
+  messung?: Messung;
+  /** Leistungskurve (nur bei Leistungsmessungen, ab Schema 5) */
+  kalibrierung?: Kalibrierung;
+  /** Tages-Check (ab Schema 5) */
+  tagesCheck?: TagesCheck;
   /** Snapshot der abgeleiteten Werte */
   abgeleitet?: { formelVersion: string; werte: Record<string, number> };
   bemerkung?: string;

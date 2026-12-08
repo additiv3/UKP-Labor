@@ -107,7 +107,7 @@ export function CheckField(p: { label: string; checked: boolean; onChange: (v: b
 
 /** Liste von Zahlen (z. B. Wellenlängen), getrennt durch „;“ oder Leerzeichen. Werte in SI. Startwert nur beim Mount (Editor mit `key`). */
 export function NumberListField(
-  p: BaseProps & { quantity: Quantity; unit?: string; value: number[]; onChange: (v: number[]) => void },
+  p: BaseProps & { quantity: Quantity; unit?: string; value: number[]; onChange: (v: number[]) => void; placeholder?: string },
 ) {
   const id = useId();
   const unit = findUnit(p.quantity, p.unit);
@@ -126,7 +126,7 @@ export function NumberListField(
         id={id}
         inputMode="decimal"
         value={text}
-        placeholder="z. B. 1030; 515; 343"
+        placeholder={p.placeholder ?? 'z. B. 1030; 515; 343'}
         onChange={(e) => {
           setText(e.target.value);
           const ps = e.target.value.split(/[;\s]+/).filter((t) => t !== '').map(parseNumber);

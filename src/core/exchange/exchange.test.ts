@@ -210,10 +210,10 @@ describe('CSV-Export', () => {
     const lines = csv.slice(1).split('\r\n');
     expect(lines[0]).toBe(CSV_COLUMNS.join(';'));
     expect(lines[0]).toBe(
-      'versuchsId;art;datum;reihe;material;probe;probenFeld;anlage;station;laser;optik;lambda_nm;tau_fs;pAvg_W;ePuls_uJ;fRep_kHz;transmission;w0_um;w0Quelle;w0Beleg;fokuslage_um;v_mm_s;pulsabstand_um;hatch_um;nPulse;ueberfahrten;F0_J_cm2;OL;N2D;burstN;fBurst_MHz;F0Sub_J_cm2;strategie;atmosphaere;tags;status;bemerkung;id;updatedAt',
+      'versuchsId;art;datum;reihe;material;probe;probenFeld;anlage;station;laser;optik;lambda_nm;tau_fs;pAvg_W;ePuls_uJ;fRep_kHz;ppTeiler;fEff_kHz;transmission;w0_um;w0Quelle;w0Beleg;m2;fokuslage_um;v_mm_s;pulsabstand_um;hatch_um;nPulse;ueberfahrten;teilfelder;punkte;schraffur;F0_J_cm2;OL;N2D;burstN;fBurst_MHz;F0Sub_J_cm2;strategie;atmosphaere;absaugung;bezug;messgeraet;messort;sollgroesse;sollwerte;kurvenDatei;kalibrierung;fokusZ0_mm;marken;leistungskontrolle;tags;status;bemerkung;id;updatedAt',
     );
     const body = csv.slice(1 + lines[0]!.length + 2);
-    expect(body.startsWith('B1-Si-001;;2026-11-01;B1;Silizium;;;;;;;1030;900;10;50;200;;13.114;;;;1000;5;10;;;18.50')).toBe(true);
+    expect(body.startsWith('B1-Si-001;;2026-11-01;B1;Silizium;;;;;;;1030;900;10;50;200;;200;;13.114;;;;;1000;5;10;;;;;;18.50')).toBe(true);
     expect(body).toContain('"Rand; ""ausgefranst""\nzweite Zeile"');
     expect(body).toContain(';schwelle,si;durchgefuehrt;');
     expect(body).not.toContain(uid(11));
@@ -246,6 +246,60 @@ describe('CSV-Export', () => {
     expect(cells[cols.indexOf('burstN')]).toBe('4');
     expect(cells[cols.indexOf('fBurst_MHz')]).toBe('40');
     expect(Number(cells[cols.indexOf('F0Sub_J_cm2')])).toBeCloseTo(4.627, 2);
+  });
+  it('Pulspicker: f_rep bleibt Grundfrequenz, f_eff = f_rep / Teiler (Snapshot und Neuberechnung)', () => {
+    const e = exp({ params: { fRep: 300e3, ppTeiler: 30, pAvg: 0.2 } });
+    const csv = buildCsv(data({ experiments: [{ ...e, abgeleitet: undefined }] }));
+    const [head, row] = csv.slice(1).split('\r\n');
+    const cols = head!.split(';');
+    const cell = (c: string) => row!.split(';')[cols.indexOf(c)];
+    expect(cell('fRep_kHz')).toBe('300');
+    expect(cell('ppTeiler')).toBe('30');
+    expect(cell('fEff_kHz')).toBe('10');
+    expect(cell('ePuls_uJ')).toBe('20');
+    const ohne = buildCsv(data({ experiments: [exp()] })).slice(1).split('\r\n')[1]!.split(';');
+    expect(ohne[cols.indexOf('ppTeiler')]).toBe('');
+    expect(ohne[cols.indexOf('fEff_kHz')]).toBe(ohne[cols.indexOf('fRep_kHz')]);
+  });
+  it('w₀ „keine“, Teilfelder, Schraffur, Bezug, Messaufbau, Kurve und Tages-Check', () => {
+    const geraet = { id: uid(70), createdAt: T0, updatedAt: T0, deviceId: 'a', systemId: uid(61), typ: 'leistungsmesser', name: 'Ophir 3A', params: {} } as Component;
+    const e = exp({
+      versuchsId: 'K-PWR-001',
+      params: {
+        fRep: 300e3, w0: 15e-6, w0Quelle: 'keine', absaugung: 'an',
+        teilfelder: [
+          { id: 't1', name: 'A', x: { parameter: 'ePuls', start: 4e-6, schritt: 4e-6, anzahl: 10, abstand: 100e-6 }, y: { parameter: 'wiederholung', anzahl: 5 } },
+          { id: 't2', name: 'B', objekt: 'flaeche', objektGroesse: 0.4e-3, x: { parameter: 'nPulse', werte: [1, 2, 5] } },
+        ],
+        schraffur: { winkel: 0, richtung: 'bi', winkelversatz: 90, skywriting: 'Modus 2' },
+      },
+      bezug: ['K-SPOT-001', 'K-PWR-000'],
+      messung: { geraetId: uid(70), geraet: 'SN 123', ort: 'nach-scanner', sollgroesse: 'Motorspannung', sollwerte: '0–5 V', datei: 'K-PWR-001.csv' },
+      kalibrierung: { einheit: 'V', punkte: [{ soll: 1, p: 0.1 }, { soll: 2, p: 0.5 }, { soll: 3, p: 1.2 }], gueltig: 'Preset 80 W' },
+      tagesCheck: { fokusZ0: 12.345e-3, marken: 'L-Linien', kontrolle: [{ ePuls: 2e-6, soll: 1.5, pGemessen: 0.31 }] },
+    });
+    const csv = buildCsv(data({ components: [geraet], experiments: [e] }));
+    const [head, row] = csv.slice(1).split('\r\n');
+    const cols = head!.split(';');
+    const cell = (c: string) => row!.split(';')[cols.indexOf(c)];
+    expect(cell('w0Quelle')).toBe('keine');
+    expect(cell('w0_um')).toBe('');
+    expect(cell('teilfelder')).toBe(
+      'A: x: E_p 4 µJ … 40 µJ (Δ 4 µJ, 10×), Abstand 100 µm · y: Wdh. 5× · 50 Punkte | B: Quadrat (Fläche) 400 µm · x: N 1 / 2 / 5 (3×) · 3 Punkte',
+    );
+    expect(cell('punkte')).toBe('53');
+    expect(cell('schraffur')).toBe('0°, bidirektional (Mäander), Versatz 90° je Überfahrt, Skywriting Modus 2');
+    expect(cell('kalibrierung')).toBe('3 Punkte, 1 … 3 V → 100 mW … 1,2 W (Preset 80 W)');
+    expect(cell('fokusZ0_mm')).toBe('12.345');
+    expect(cell('marken')).toBe('L-Linien');
+    expect(cell('leistungskontrolle')).toBe('E_p 2 µJ, Soll 1,5 V, P 310 mW');
+    expect(cell('bezug')).toBe('K-SPOT-001,K-PWR-000');
+    expect(cell('messgeraet')).toBe('Ophir 3A, SN 123');
+    expect(cell('messort')).toBe('nach-scanner');
+    expect(cell('sollgroesse')).toBe('Motorspannung');
+    expect(cell('sollwerte')).toBe('0–5 V');
+    expect(cell('kurvenDatei')).toBe('K-PWR-001.csv');
+    expect(cell('absaugung')).toBe('an');
   });
   it('Zahlen und Felder', () => {
     expect(csvNumber(0.1 + 0.2)).toBe('0.3');

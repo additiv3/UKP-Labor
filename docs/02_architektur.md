@@ -16,8 +16,11 @@ Repositories kapseln die Datenhaltung, damit später ein anderer Sync-Weg ergän
 src/
 ├─ main.tsx, App.tsx, router.tsx
 ├─ core/
-│  ├─ physics/      beam.ts, fluence.ts, scan.ts, ablation.ts, fit.ts, units.ts  (+ *.test.ts)
-│  ├─ exchange/     schema.ts (zod), exportJson.ts, exportCsv.ts, importMerge.ts (+ Tests)
+│  ├─ physics/      beam.ts, fluence.ts, scan.ts, ablation.ts, burst.ts, pulsepicker.ts, fit.ts, units.ts  (+ *.test.ts)
+│  ├─ exchange/     format.ts (Typen, ohne zod), schema.ts (zod, erst beim Import geladen), migrate.ts,
+│  │                exportJson.ts, exportCsv.ts, importMerge.ts (+ Tests)
+│  ├─ logbook.ts    Versuchslogik (Snapshot, ID-Neuvergabe, Probenfeld, w₀-Vorbelegung, Filter)
+│  ├─ raster.ts     Punkt-/Parameterraster · plausibility.ts  Plausibilitätsprüfungen
 │  └─ ids.ts        Versuchs-ID-Generator, UUID
 ├─ data/
 │  ├─ db.ts         Dexie-Schema + Migrationen
@@ -37,6 +40,8 @@ src/
 - Datumsfelder als ISO-String; Anzeige `TT.MM.JJJJ`; Dateinamen `JJJJMMTT`.
 - Keine externen Requests zur Laufzeit (Schriften, CDNs lokal bündeln) → echtes Offline.
 - Service Worker: `registerType: 'prompt'` mit Hinweis „Neue Version verfügbar“.
+- Bundles (ab 0.12): Grundbibliotheken (React, Router, Dexie) als eigener `vendor`-Chunk; KaTeX (`components/KatexFormula`),
+  zod (`core/exchange/schema.ts`) und Rechner werden erst bei Bedarf geladen. Der Service Worker cacht alles vorab.
 - PWA-Manifest: `display: standalone`, Icons 192/512 + apple-touch-icon.
 
 ## Deployment

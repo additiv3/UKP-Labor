@@ -25,6 +25,30 @@ describe('Druckansicht – Parameter', () => {
   });
 });
 
+describe('Druckansicht – Pulspicker, w₀ „keine“, Teilfelder', () => {
+  it('Grundfrequenz und Teiler mit f_eff; w₀ „nicht angegeben“; Teilfelder und Schraffur als Kurztext', () => {
+    const r = paramRows({
+      fRep: 300e3,
+      ppTeiler: 30,
+      w0Quelle: 'keine',
+      teilfelder: [{ id: 't1', name: 'A', x: { parameter: 'ePuls', start: 4e-6, schritt: 4e-6, anzahl: 10 }, y: { parameter: 'wiederholung', anzahl: 5 } }],
+      schraffur: { richtung: 'bi', fuellung: 'fuellung-kontur' },
+    });
+    expect(r).toEqual([
+      ['Grundfrequenz f_rep', '300 kHz'],
+      ['Pulspicker-Teiler', '30 → f_eff = 10 kHz'],
+      ['Fokusradius w₀', 'nicht angegeben'],
+      ['Schraffur', 'bidirektional (Mäander), Füllung + Kontur'],
+      ['Teilfeld 1', 'A: x: E_p 4 µJ … 40 µJ (Δ 4 µJ, 10×) · y: Wdh. 5× · 50 Punkte'],
+    ]);
+  });
+  it('Snapshot mit f_eff', () => {
+    const labels = derivedRows({ params: { fRep: 300e3, ppTeiler: 30, pAvg: 0.2 } }).rows.map((x) => x[0]);
+    expect(labels).toContain('Effektive Repetitionsrate f_eff');
+    expect(labels).toContain('Leistung der Quelle bei f_rep');
+  });
+});
+
 describe('Druckansicht – abgeleitete Werte', () => {
   it('nutzt den gespeicherten Snapshot und dessen Formelversion', () => {
     const r = derivedRows({ params, abgeleitet: { formelVersion: '1.0', werte: { F0: 18.508e4 } } });

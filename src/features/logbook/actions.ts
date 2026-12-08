@@ -11,6 +11,12 @@ export async function artRef(versuchsartId: string): Promise<ArtRef> {
   return { id: a.id, kuerzel: a.kuerzel };
 }
 
+/** Vorlage der Art als Start der Bemerkung (leer → keine Bemerkung). */
+async function artVorlage(versuchsartId: string): Promise<string | undefined> {
+  const v = (await versuchsartenRepo.get(versuchsartId))?.vorlage;
+  return v?.trim() ? v : undefined;
+}
+
 /**
  * Art für einen neuen Versuch: zuerst die vorgegebene (Vorlage bzw. Auswahl), sonst die Standard-Art der Reihe.
  * `undefined` → die UI muss nach der Art fragen.
@@ -38,6 +44,7 @@ export async function createEmptyExperiment(seriesId: string, versuchsartId: str
     sampleId: last?.sampleId,
     params: {},
     abgeleitet: experimentSnapshot({}),
+    bemerkung: await artVorlage(art.id),
     tags: [],
     status: 'durchgefuehrt',
   });
@@ -53,9 +60,8 @@ export async function duplicate(src: Experiment, versuchsartId?: string): Promis
   const artId = src.versuchsartId ?? versuchsartId;
   if (!artId) throw new Error('Versuchsart fehlt');
   const ids = await experimentsRepo.allVersuchsIds();
-  return experimentsRepo.create(
-    duplicateExperiment(src, { existingIds: ids, seriesCode: series.code, art: await artRef(artId) }),
-  );
+  const neu = duplicateExperiment(src, { existingIds: ids, seriesCode: series.code, art: await artRef(artId) });
+  return experimentsRepo.create({ ...neu, bemerkung: await artVorlage(artId) });
 }
 
 /** Vorschlag für den nächsten Reihen-Code: B1, B2, … */

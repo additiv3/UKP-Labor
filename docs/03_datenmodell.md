@@ -44,14 +44,17 @@ Seit Schema 2 (App 0.10). Schema 1 hatte `wellenlaengen: number[]`; Migration si
 
 ## Werkstoff (`materials`)
 `name`, `kurz` (für die Proben-ID, z. B. „Si“, „FS“), `klasse`, `bandluecke?` (eV), `brechungsindex?`, `dichte?`,
-`waermeleitfaehigkeit?`, `schmelzTemp?`, `notizen?`, `seed?: boolean`
+`waermeleitfaehigkeit?`, `schmelzTemp?`, `notizen?`, `seed?: boolean`; ab Schema 5 `waermekapazitaet?` (c_p in J/(kg·K)) und
+`belege?` (Herkunft je Feldname wie bei Komponenten: `{ unbestaetigt?, quelle? }`). Aus λ_th, ρ und c_p berechnet die App
+κ = λ_th / (ρ c_p) für die Wärmewerte (nicht gespeichert).
 
 ## Literaturwert (`litValues`)
 `materialId`, `groesse`: `'Fth' | 'delta' | 'S' | 'sonstig'`, `wert`, `einheit`, `lambda?`, `tau?`, `nPulse?`,
 `methode?`, `citekey` (Pflicht), `notiz?`
 
 ## Probe (`samples`)
-`probenId` (Pflicht, eindeutig, z. B. „FS-001“), `materialId`, `bezeichnung?` (Freitext), `lieferant?`, `charge?`, `dicke?`,
+`probenId` (Pflicht, eindeutig, z. B. „FS-001“), `materialId`, `bezeichnung?` (Freitext), `lieferant?`, `charge?`, `dicke?` (m;
+Eingabe standardmäßig in mm, Warnung unter 10 µm bzw. über 100 mm),
 `oberflaeche?`, `orientierung?`, `lagerort?`, `notiz?`
 
 **Proben-ID** `<Werkstoffkürzel>-<NNN>`: beim Anlegen aus `material.kurz` vergeben (fortlaufend je Kürzel, gelöschte Proben
@@ -59,7 +62,14 @@ zählen mit), danach nie geändert — auch nicht, wenn sich das Kürzel des Wer
 kann keine Probe angelegt werden. Anzeige überall als `FS-001 · <Bezeichnung>`.
 
 ## Versuchsart (`versuchsarten`, ab Schema 3)
-`kuerzel` (2–6 Zeichen, A–Z/0–9, ohne Bindestrich, eindeutig), `name`, `beschreibung?`, `seed?: boolean`
+`kuerzel` (2–6 Zeichen, A–Z/0–9, ohne Bindestrich, eindeutig), `name`, `beschreibung?`, `seed?: boolean`,
+ab Schema 4: `brauchtW0?: boolean` (fehlt → true; false → w₀-Block eingeklappt, keine w₀-Vorbelegung, keine
+Fluenz-/Kaustikwerte), `leistungsmessung?: boolean` (zeigt die Felder `messung` im Versuch). Seed PWR: `brauchtW0 = false`,
+`leistungsmessung = true` (Migration 3 → 4 setzt das auch in bestehenden Datenbanken, nur wenn noch nicht gesetzt).
+Ab Schema 5: `vorlage?: string` — Startext der Bemerkung neuer Versuche dieser Art (auch beim Duplizieren). Platzhalter in
+spitzen Klammern (`<Motorspannung>`, 1–40 Zeichen, ohne Zeilenumbruch, nicht mit Leerzeichen am Rand) gelten als offen; die
+App warnt bei durchgeführten Versuchen, markiert sie in Listen und kann nach ihnen filtern. Seed-Arten bekommen eine Vorlage
+(Migration 4 → 5, nur wenn `vorlage` fehlt; eine geleerte Vorlage wird als `''` gespeichert und bleibt leer).
 
 Synchronisiert wie alle Entitäten (keine Einstellung), damit alle Geräte dieselbe Liste haben. Startliste mit festen UUIDs
 (`5e3d0002-…`): `SPOT` Strahl-/Spotcharakterisierung · `PWR` Leistungs-/Pulsenergiemessung · `THR` Einzelkrater/Schwelle/
@@ -81,19 +91,46 @@ gelöschter) die Art verwendet; löschen nur, wenn kein (nicht gelöschter) Vers
   systemId?: string; laserId?: string; optikId?: string; scannerId?: string;
   stationId?: string;          // Bearbeitungsstation (Komponente typ „station“)
   strahlengangId?: string;     // Strahlengang.id innerhalb der Station
-  sampleId?: string; probenFeld?: string;  // Feld auf der Probe, z. B. "F03"
+  sampleId?: string; probenFeld?: string;  // Feld auf der Probe, Format F01 … F99 (Eingabe FO2 → F02)
   materialId?: string;
   params: {
     lambda?: number; tau?: number;
-    pAvg?: number; ePuls?: number; fRep?: number;
+    pAvg?: number; ePuls?: number; fRep?: number;  // fRep = Grundfrequenz der Quelle
+    ppTeiler?: number;         // Pulspicker-Teiler (ganzzahlig ≥ 1, ab Schema 4): f_eff = fRep / ppTeiler
     burst?: { anzahl?: number; freq?: number; info?: string };  // ab anzahl ≥ 2: pAvg/ePuls gelten pro Burst
     transmission?: number;     // Abschwächung 0..1
-    w0?: number; w0Quelle?: 'datenblatt' | 'berechnet' | 'd2' | 'gemessen' | 'geschaetzt';
-    w0Beleg?: string;          // Versuchs-ID der Spotmessung (Art SPOT) oder Freitext
+    w0?: number;
+    w0Quelle?: 'datenblatt' | 'berechnet' | 'd2' | 'gemessen' | 'uebernommen' | 'geschaetzt' | 'keine';
+                               // uebernommen = von Kollegen/aus Vorversuch; keine = bewusst nicht angegeben (w0 leer)
+    w0Beleg?: string;          // Versuchs-ID der Spotmessung (Art SPOT), Herkunft oder Freitext
     m2?: number; fokuslage?: number;  // z relativ zur Oberfläche, + = über der Oberfläche
     v?: number; pulsabstand?: number; hatch?: number;
     nPulse?: number; ueberfahrten?: number;
+    teilfelder?: Teilfeld[];   // Teilfelder auf der Probe (ab Schema 5, ersetzt `raster` aus Schema 4)
+    schraffur?: {              // Hatch-Strategie für Flächenabtrag (ab Schema 5)
+      winkel?: number;         // Grad, 0° = Linien entlang x
+      richtung?: 'uni' | 'bi'; winkelversatz?: number;  // Grad je Überfahrt (90 = Kreuz)
+      fuellung?: 'fuellung' | 'kontur' | 'fuellung-kontur';
+      skywriting?: string; sonstiges?: string;          // z. B. „Modus 2“, „Diffusionsfaktor 1“
+    };
     strategie?: string; atmosphaere?: string; absaugung?: string;
+  };
+  bezug?: string[];            // Versuchs-IDs, auf die sich der Versuch stützt (z. B. K-PWR-001), ab Schema 4
+  messung?: {                  // Aufbau einer Leistungsmessung (ab Schema 4); Messwerte bleiben in der Datei
+    geraetId?: string; geraet?: string;   // Komponente (Leistungsmesskopf/Messgerät) bzw. Freitext
+    ort?: 'vor-scanner' | 'nach-scanner' | 'defokussiert' | 'sonstig';
+    sollgroesse?: string; sollwerte?: string;  // z. B. „Motorspannung“, „0–5 V, Δ 0,5 V“
+    datei?: string;            // Datei der Kurve (Pfad/Name)
+  };
+  kalibrierung?: {             // Leistungskurve eines PWR-Versuchs (ab Schema 5), Ausnahme von Regel 2
+    einheit?: string;          // Einheit des Sollwerts, z. B. „V“
+    punkte: { soll: number; p: number }[];  // Sollwert → gemessene mittlere Leistung [W]
+    gueltig?: string;          // z. B. „Preset 80 W, 300 kHz, 290 fs“
+  };
+  tagesCheck?: {               // Tages-Check (ab Schema 5)
+    fokusZ0?: number;          // m — Achsposition z des Fokus an diesem Tag (nicht die Fokuslage des Versuchs)
+    fokusNotiz?: string; marken?: string;
+    kontrolle?: { ePuls?: number; soll?: number; pGemessen?: number }[];  // Leistungskontrolle
   };
   abgeleitet?: { formelVersion: string; werte: Record<string, number> };  // Snapshot
   bemerkung?: string;
@@ -103,17 +140,49 @@ gelöschter) die Art verwendet; löschen nur, wenn kein (nicht gelöschter) Vers
 ```
 **Versuchs-ID** `<Reihe>-<Art>-<NNN>` (z. B. `K-SPOT-001`, `V0-ABL-001`): NNN dreistellig, fortlaufend je Präfix
 `<Reihe>-<Art>`. Gelöschte (Tombstone) und verworfene Versuche zählen mit, Konflikt-Suffixe (`-K1`) werden ignoriert — eine
-Nummer wird nie neu vergeben. Die ID entsteht beim Anlegen und ändert sich nie automatisch, auch nicht beim Wechsel von Reihe,
-Art oder Werkstoff (dann nur Hinweis „ID passt nicht zu Reihe/Art — bleibt bestehen“). „ID neu vergeben“ gibt es nur per
-Knopf mit Bestätigung und nur, solange `idFixiert` nicht gesetzt ist. Neuer Versuch: Standard-Art der Reihe, sonst Abfrage;
+Nummer wird nicht doppelt vergeben. Die ID entsteht beim Anlegen. **Ab 0.12:** Solange `idFixiert` nicht gesetzt ist, folgt sie
+einem Wechsel von Reihe oder Art (`autoVersuchsId`: nächste freie Nummer des neuen Präfixes, z. B. `K-SPOT-003` → `K-PWR-001`),
+aber nur, wenn die bisherige ID zum bisherigen Präfix passte (alte IDs wie `B1-Si-001` bleiben). Wird die ID in Notizen oder
+im Bezug/Beleg anderer Versuche erwähnt, fragt die App vorher. Nach dem Fixieren ändert sie sich nie (dann Hinweis „ID passt
+nicht zu Reihe/Art — bleibt bestehen“). Ein Wechsel des Werkstoffs ändert die ID nie. „ID neu vergeben“ gibt es zusätzlich per
+Knopf mit Bestätigung, solange `idFixiert` nicht gesetzt ist. Neuer Versuch: Standard-Art der Reihe, sonst Abfrage;
 Duplizieren und Matrix übernehmen die Art der Vorlage. Versuche vor 0.11 behalten ihre IDs (`B1-Si-001`).
 
 **`idFixiert`** wird ohne neuen `updatedAt` gesetzt: beim JSON-/CSV-Export und beim Speichern des Hauptlogbuchs für alle
 Versuche des Geräts, beim Import für alle Versuche der Datei. Grund: `createdAt > lastExportAt` hängt am einzelnen Gerät (ein
 am iPhone exportierter Versuch sähe am Laptop „nicht exportiert“ aus) und an den Geräteuhren.
 
-Regel: `ePuls` und `pAvg` sind über `fRep` gekoppelt; die UI zeigt den jeweils anderen Wert berechnet an,
-gespeichert wird, was der Nutzer eingegeben hat.
+Regel: `ePuls` und `pAvg` sind über `f_eff = fRep / ppTeiler` gekoppelt (ohne Teiler `fRep`); die UI zeigt den jeweils
+anderen Wert berechnet an, gespeichert wird, was der Nutzer eingegeben hat. `pAvg` ist die Leistung nach dem Pulspicker.
+Grenzwerte f_rep,min/max gelten für `fRep`; P_max wird mit `E_p · fRep` verglichen.
+
+**w₀-Vorbelegung** (Strahlengang): nur wenn die Art w₀ braucht und `w0Quelle ≠ 'keine'`; vorhandene Werte bleiben. Schalter
+„w₀ nicht angeben“: setzt `w0Quelle = 'keine'` und entfernt `w0`/`w0Beleg`; ausschalten belegt w₀ wieder aus dem Strahlengang.
+**Duplizieren/Matrix** übernehmen Teilfelder, Schraffur, Bezug und Messaufbau (nicht das Probenfeld, den Tages-Check und die
+Leistungskurve — die gehören zum Versuchstag). Beim Duplizieren steht die Vorlage der Art in der Bemerkung.
+
+### Teilfeld (ab Schema 5)
+```ts
+interface Teilfeld {
+  id: string;                  // im Versuch eindeutig und stabil: t1, t2 …
+  name?: string;               // Kurzname, z. B. „A“, „B1“, „D1“ (Teil der Objektnamen im Plan)
+  objekt?: 'punkt' | 'linie' | 'flaeche';  // Einzelpunkt (Krater), Linie, Quadrat
+  objektGroesse?: number;      // m — Linienlänge bzw. Kantenlänge
+  fest?: Partial<Record<'ePuls'|'pAvg'|'transmission'|'nPulse'|'ueberfahrten'|'fokuslage'|'v'|'pulsabstand'|'hatch'|'ppTeiler', number>>;
+  x?: RasterAchse; y?: RasterAchse; kopien?: number;   // Achse x = Spalten, y = Zeilen
+  x0?: number; y0?: number;    // m — Lage des ersten Objekts (oben links) zum Nullpunkt
+  kopienAbstand?: number;      // m — Versatz der Kopien in x
+  notiz?: string;
+}
+// RasterAchse: parameter? ('ePuls'|'pAvg'|'transmission'|'nPulse'|'ueberfahrten'|'fokuslage'|'v'|'pulsabstand'|'hatch'|
+//   'pulsabstandHatch'|'fRep'|'ppTeiler'|'wiederholung'|'sonstig'), name?, start?, schritt?, anzahl?, werte? (Liste, Vorrang),
+//   abstand? (m) — Werte in SI
+```
+**Parameter eines Objekts** = Grundeinstellung des Versuchs ← feste Werte des Teilfelds ← Achswerte. E_p ersetzt P_avg (und
+umgekehrt); ein gesetzter Pulsabstand (auch „Δx = h“, setzt Pulsabstand und Hatch) bestimmt v = Δx · f_eff; ein gesetztes v
+entfernt einen festen Pulsabstand. Objektnamen `<Name>-Z<Zeile>-S<Spalte 2-stellig>`, mit Kopien `<Name>-K<k>-Z…-S…`. Die
+Lage: x = x₀ + (k − 1) · Versatz + (s − 1) · Abstand x, y = y₀ − (z − 1) · Abstand y (fehlt ein nötiger Abstand → leer).
+Höchstens 5000 Objekte je Plan. Migration 4 → 5: `params.raster` → `params.teilfelder = [{ id: 't1', …raster }]`.
 
 ## Notiz (`notes`)
 `titel`, `inhalt` (Markdown), `datum`, `typ`: `'tagebuch' | 'notiz'`, `tags`, `links`: string[] (versuchsIds/seriesIds)

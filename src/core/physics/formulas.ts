@@ -36,6 +36,18 @@ export const FORMULAS = {
   VBurst: String.raw`V_{burst} = n\,\frac{\pi w_0^2\delta}{4}\ln^2\frac{F_{0,sub}}{F_{th}}`,
   VdotPBurst: String.raw`\frac{\dot V}{P} = \frac{\delta}{2F_{0,sub}}\ln^2\frac{F_{0,sub}}{F_{th}}`,
   EBurstOpt: String.raw`E_{burst,opt} = n\,\frac{e^2 F_{th}\,\pi w_0^2}{2}`,
+  fEff: String.raw`f_{eff} = \frac{f_{rep}}{N_{PP}}`,
+  ePulsPP: String.raw`E_p = \frac{P_{avg}}{f_{eff}},\quad \Delta x = \frac{v}{f_{eff}}`,
+  pGrund: String.raw`P_{grund} = E_p\, f_{rep} \le P_{max}`,
+  kappa: String.raw`\kappa = \frac{\lambda_{th}}{\rho\, c_p}`,
+  tPeriode: String.raw`t_P = \frac{1}{f_{eff}}`,
+  lthPeriode: String.raw`l_{th} = \sqrt{\kappa\, t_P}`,
+  lthTau: String.raw`l_{th,\tau} = \sqrt{\kappa\, \tau}`,
+  lthVerhaeltnis: String.raw`\frac{l_{th}}{w(z)} = \frac{\sqrt{\kappa / f_{eff}}}{w(z)}`,
+  tVerweil: String.raw`t_v = \frac{2w(z)}{v}`,
+  tPunkt: String.raw`t = \frac{N_{\ddot u}\, N}{f_{eff}}`,
+  tLinie: String.raw`t = \frac{N_{\ddot u}\, L}{v}`,
+  sollKurve: String.raw`P = E_p\, f_K \;\Rightarrow\; U = P^{-1}(E_p f_K)`,
 } as const;
 
 export type FormulaKey = keyof typeof FORMULAS;

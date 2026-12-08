@@ -5,7 +5,7 @@ import { db, SCHEMA_VERSION } from './db';
 import { SYNC_TABLES, type SyncTable } from './types';
 import { seedMaterials, seedVersuchsarten } from './seed';
 import { getDeviceId, getSetting, setSetting } from './repos/settings';
-import { emptyData, type ExportData, type ExportFile } from '../core/exchange/schema';
+import { emptyData, type ExportData, type ExportFile } from '../core/exchange/format';
 import { buildExport } from '../core/exchange/exportJson';
 import type { MergePlan } from '../core/exchange/importMerge';
 

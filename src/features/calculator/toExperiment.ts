@@ -17,6 +17,7 @@ export function calcToExperiment(s: CalcState, d: Derived, optikW0Datenblatt?: n
     lambda: v.lambda,
     tau: v.tau,
     fRep: v.fRep,
+    ppTeiler: v.ppTeiler,
     transmission: v.transmission,
     m2: v.m2,
     fokuslage: v.z,
@@ -55,6 +56,8 @@ export function mergeIntoParams(existing: ExperimentParams, incoming: Experiment
   if (incoming.pAvg !== undefined) delete out.ePuls;
   if (incoming.ePuls !== undefined) delete out.pAvg;
   if (incoming.v !== undefined) delete out.pulsabstand;
+  // f_rep und Pulspicker gehören zusammen: neue Frequenz ohne Teiler → alter Teiler entfällt
+  if (incoming.fRep !== undefined && incoming.ppTeiler === undefined) delete out.ppTeiler;
   if (incoming.w0 !== undefined && incoming.w0Quelle === undefined) delete out.w0Quelle;
   // Burst-Info (Freitext) des Versuchs bleibt erhalten
   if (incoming.burst && existing.burst?.info) out.burst = { ...incoming.burst, info: existing.burst.info };

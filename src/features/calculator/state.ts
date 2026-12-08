@@ -10,6 +10,7 @@ export const CALC_FIELDS = {
   pAvg: { quantity: 'power', label: 'Mittlere Leistung', symbol: 'P_avg' },
   ePuls: { quantity: 'energy', label: 'Pulsenergie', symbol: 'E_p' },
   fRep: { quantity: 'frequency', label: 'Repetitionsrate', symbol: 'f_rep' },
+  ppTeiler: { quantity: 'none', label: 'Pulspicker-Teiler', symbol: 'N_PP' },
   burstN: { quantity: 'none', label: 'Sub-Pulse pro Burst', symbol: 'n' },
   fBurst: { quantity: 'frequency', label: 'Intra-Burst-Frequenz', symbol: 'f_burst' },
   transmission: { quantity: 'fraction', label: 'Abschwächung (Transmission)', symbol: 'T' },
@@ -27,6 +28,8 @@ export const CALC_FIELDS = {
   s: { quantity: 'none', label: 'Inkubationskoeffizient', symbol: 'S' },
   nPulse: { quantity: 'none', label: 'Pulszahl pro Ort', symbol: 'N' },
   zielF: { quantity: 'fluence', label: 'Zielfluenz (Spitze, Oberfläche)', symbol: 'F_ziel' },
+  kappa: { quantity: 'diffusivity', label: 'Temperaturleitfähigkeit', symbol: 'κ' },
+  kurveSoll: { quantity: 'none', label: 'Sollwert', symbol: 'U' },
 } as const satisfies Record<string, { quantity: Quantity; label: string; symbol: string }>;
 
 export type CalcField = keyof typeof CALC_FIELDS;
@@ -44,6 +47,8 @@ export interface CalcState {
   showFluence: boolean;
   /** Gewählte Vorlagen (IDs aus Anlagen/Material) */
   preset: CalcPreset;
+  /** Versuch mit Leistungskurve (UUID), ab 0.13 */
+  kurveId?: string;
 }
 
 export interface CalcPreset {
@@ -61,6 +66,7 @@ export const DEFAULT_UNITS: Partial<Record<CalcField, string>> = {
   hatch: 'µm',
   area: 'mm²',
   fBurst: 'MHz',
+  kappa: 'mm²/s',
 };
 
 export const INITIAL_CALC_STATE: CalcState = {
@@ -83,6 +89,7 @@ export function calcDeriveInput(s: CalcState): DeriveInput {
     pAvg: s.energyMode === 'pAvg' ? v.pAvg : undefined,
     ePuls: s.energyMode === 'ePuls' ? v.ePuls : undefined,
     fRep: v.fRep,
+    ppTeiler: v.ppTeiler,
     burstN: v.burstN,
     fBurst: v.fBurst,
     transmission: v.transmission,
@@ -99,6 +106,7 @@ export function calcDeriveInput(s: CalcState): DeriveInput {
     nPulse: v.nPulse,
     area: v.area,
     nLayer: v.nLayer,
+    kappa: v.kappa,
   };
 }
 
@@ -123,6 +131,7 @@ export function normalizeCalcState(raw: unknown): CalcState {
     profile: r.profile === 'sech2' ? 'sech2' : 'gauss',
     showFluence: r.showFluence === true,
     preset: normalizePreset(r.preset),
+    ...(typeof r.kurveId === 'string' ? { kurveId: r.kurveId } : {}),
   };
 }
 

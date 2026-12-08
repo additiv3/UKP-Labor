@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { experimentsRepo } from '../../data/repos';
+import { experimentsRepo, versuchsartenRepo } from '../../data/repos';
 import type { ExperimentStatus } from '../../data/types';
 import { compareExperiments, matchesFilter, type ExperimentFilter } from '../../core/logbook';
 import { BackLink } from '../../components/MasterDetail';
 import { ExperimentList } from './ExperimentList';
 import { STATUS_LABEL } from './labels';
 import { useLookups } from './useLookups';
+import { CheckField } from '../../components/fields';
 
 // Filter bleibt beim Tab-Wechsel innerhalb der Sitzung erhalten
 let lastFilter: ExperimentFilter = {};
 
 export function AllExperiments() {
   const all = useLiveQuery(() => experimentsRepo.list(), []);
+  const arten = useLiveQuery(() => versuchsartenRepo.listSorted(), []);
   const lookups = useLookups();
   const [f, setF] = useState<ExperimentFilter>(lastFilter);
   const [open, setOpen] = useState(Object.keys(lastFilter).some((k) => k !== 'text' && lastFilter[k as keyof ExperimentFilter]));
@@ -23,12 +25,12 @@ export function AllExperiments() {
       return next;
     });
 
-  if (!all || !lookups) return null;
+  if (!all || !lookups || !arten) return null;
   const tags = [...new Set(all.flatMap((e) => e.tags))].sort((a, b) => a.localeCompare(b, 'de'));
   const shown = all.filter((e) => matchesFilter(e, f)).sort(compareExperiments);
   const active = Object.values(f).filter(Boolean).length;
 
-  const sel = (label: string, key: keyof ExperimentFilter, options: [string, string][]) => (
+  const sel = (label: string, key: Exclude<keyof ExperimentFilter, 'offen'>, options: [string, string][]) => (
     <div className="field">
       <label htmlFor={`f-${key}`}>{label}</label>
       <select id={`f-${key}`} value={f[key] ?? ''} onChange={(e) => set({ [key]: e.target.value || undefined })}>
@@ -50,7 +52,7 @@ export function AllExperiments() {
           <input
             type="search"
             className="grow"
-            placeholder="Suche: ID, Bemerkung, Tags, Strategie …"
+            placeholder="Suche: ID, Bemerkung, Tags, Feld, Teilfeld, Bezug …"
             aria-label="Versuche durchsuchen"
             value={f.text ?? ''}
             onChange={(e) => set({ text: e.target.value || undefined })}
@@ -63,6 +65,7 @@ export function AllExperiments() {
           <div className="mt">
             <div className="two-col">
               {sel('Reihe', 'seriesId', [...lookups.series.values()].map((s) => [s.id, `${s.code} ${s.titel}`.trim()]))}
+              {sel('Versuchsart', 'versuchsartId', arten.map((a) => [a.id, `${a.kuerzel} · ${a.name}`]))}
               {sel('Werkstoff', 'materialId', [...lookups.materials.values()].map((m) => [m.id, m.name]))}
               {sel('Anlage', 'systemId', [...lookups.systems.values()].map((s) => [s.id, s.name]))}
               {sel('Tag', 'tag', tags.map((t) => [t, t]))}
@@ -76,7 +79,8 @@ export function AllExperiments() {
                 <input id="f-bis" type="date" value={f.bis ?? ''} onChange={(e) => set({ bis: e.target.value || undefined })} />
               </div>
             </div>
-            <button type="button" className="btn btn-small" onClick={() => set({ seriesId: undefined, materialId: undefined, systemId: undefined, tag: undefined, status: undefined, von: undefined, bis: undefined, text: undefined })}>
+            <CheckField label="Nur mit offenen Platzhaltern (<…>) in der Bemerkung" checked={f.offen === true} onChange={(v) => set({ offen: v || undefined })} />
+            <button type="button" className="btn btn-small" onClick={() => set({ seriesId: undefined, versuchsartId: undefined, materialId: undefined, systemId: undefined, tag: undefined, status: undefined, von: undefined, bis: undefined, offen: undefined, text: undefined })}>
               Filter zurücksetzen
             </button>
           </div>

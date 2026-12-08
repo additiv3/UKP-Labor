@@ -1,6 +1,6 @@
 import { SYNC_TABLES } from '../../data/types';
 import { FORMEL_VERSION } from '../physics/version';
-import { APP_ID, type ExportData, type ExportFile } from './schema';
+import { APP_ID, type ExportData, type ExportFile } from './format';
 
 /** Vollständiger Export inkl. Tombstones. */
 export function buildExport(

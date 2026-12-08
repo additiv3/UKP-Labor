@@ -107,6 +107,14 @@ export const QUANTITIES = {
     { id: 'kg/m³', factor: 1 },
   ],
   thermalConductivity: [{ id: 'W/(m·K)', factor: 1 }],
+  heatCapacity: [{ id: 'J/(kg·K)', factor: 1 }],
+  /** Temperaturleitfähigkeit κ, SI = m²/s */
+  diffusivity: [
+    { id: 'mm²/s', factor: 1e-6 },
+    { id: 'm²/s', factor: 1 },
+  ],
+  /** Winkel in Grad (gespeichert in Grad, keine Formel nutzt sie) */
+  angle: [{ id: '°', factor: 1 }],
   temperature: [
     { id: '°C', factor: 1, offset: 273.15 },
     { id: 'K', factor: 1 },

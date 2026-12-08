@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autoVersuchsId,
   compareByVersuchsId,
   compareExperiments,
+  deriveExperiment,
   duplicateExperiment,
   experimentSnapshot,
   formatDateDe,
   matchesFilter,
+  nextProbenFeld,
+  normalizeProbenFeld,
+  offenePlatzhalter,
   parseTags,
+  probenFeldHinweis,
+  setW0Keine,
   todayIso,
+  vorbelegen,
+  vorlageEinfuegen,
+  w0Vorbelegbar,
 } from './logbook';
 import { FORMEL_VERSION } from './physics/version';
 import type { Experiment } from '../data/types';
@@ -135,5 +145,180 @@ describe('Hilfen', () => {
     expect(todayIso(new Date(2026, 0, 5))).toBe('2026-01-05');
     expect(formatDateDe('2026-11-13')).toBe('13.11.2026');
     expect(formatDateDe(undefined)).toBe('–');
+  });
+});
+
+describe('Versuchs-ID folgt Reihe und Art, solange sie nicht fixiert ist', () => {
+  // Backlog 20261125: Neuer Versuch in K mit Standard-Art SPOT → K-SPOT-003; Art auf PWR geändert → K-PWR-001.
+  const ids = ['K-SPOT-001', 'K-SPOT-002' /* gelöscht */, 'K-SPOT-003'];
+  it('Artwechsel vergibt die nächste Nummer der neuen Art', () => {
+    expect(autoVersuchsId({ versuchsId: 'K-SPOT-003' }, { seriesCode: 'K', artKuerzel: 'SPOT' }, { seriesCode: 'K', artKuerzel: 'PWR' }, ids)).toBe('K-PWR-001');
+  });
+  it('Reihenwechsel vergibt die nächste Nummer in der neuen Reihe', () => {
+    expect(autoVersuchsId({ versuchsId: 'K-SPOT-003' }, { seriesCode: 'K', artKuerzel: 'SPOT' }, { seriesCode: 'B1', artKuerzel: 'SPOT' }, [...ids, 'B1-SPOT-004'])).toBe('B1-SPOT-005');
+  });
+  it('fixierte IDs ändern sich nie', () => {
+    expect(autoVersuchsId({ versuchsId: 'K-SPOT-003', idFixiert: true }, { seriesCode: 'K', artKuerzel: 'SPOT' }, { seriesCode: 'K', artKuerzel: 'PWR' }, ids)).toBeUndefined();
+  });
+  it('alte IDs (vor 0.11) und Versuche ohne bisherige Art bleiben', () => {
+    expect(autoVersuchsId({ versuchsId: 'B1-Si-001' }, { seriesCode: 'B1', artKuerzel: 'ABL' }, { seriesCode: 'B1', artKuerzel: 'THR' }, [])).toBeUndefined();
+    expect(autoVersuchsId({ versuchsId: 'B1-Si-001' }, { seriesCode: 'B1' }, { seriesCode: 'B1', artKuerzel: 'THR' }, [])).toBeUndefined();
+  });
+  it('gleiches Präfix oder fehlende Art → keine Änderung', () => {
+    expect(autoVersuchsId({ versuchsId: 'K-PWR-001' }, { seriesCode: 'K', artKuerzel: 'PWR' }, { seriesCode: 'K', artKuerzel: 'PWR' }, ids)).toBeUndefined();
+    expect(autoVersuchsId({ versuchsId: 'K-PWR-001' }, { seriesCode: 'K', artKuerzel: 'PWR' }, { seriesCode: 'K' }, ids)).toBeUndefined();
+  });
+  it('Zurückwechseln: die eigene bisherige Nummer wird nicht doppelt vergeben', () => {
+    // K-PWR-001 war vorher K-SPOT-003 (existiert nicht mehr), Rückwechsel → nächste freie SPOT-Nummer
+    expect(autoVersuchsId({ versuchsId: 'K-PWR-001' }, { seriesCode: 'K', artKuerzel: 'PWR' }, { seriesCode: 'K', artKuerzel: 'SPOT' }, ['K-SPOT-001', 'K-SPOT-002', 'K-PWR-001'])).toBe('K-SPOT-003');
+  });
+});
+
+describe('Probenfeld', () => {
+  it('vereinheitlicht Eingaben (Buchstabe O → 0, Großschreibung)', () => {
+    expect(normalizeProbenFeld('FO2')).toBe('F02');
+    expect(normalizeProbenFeld('fo2')).toBe('F02');
+    expect(normalizeProbenFeld(' f 1O ')).toBe('F10');
+    expect(normalizeProbenFeld('F3')).toBe('F3');
+    expect(normalizeProbenFeld('F3', true)).toBe('F03');
+    expect(normalizeProbenFeld('Rand links')).toBe('RANDLINKS');
+    expect(normalizeProbenFeld('  ')).toBeUndefined();
+    expect(normalizeProbenFeld(undefined)).toBeUndefined();
+  });
+  it('prüft das Muster F + zwei Ziffern', () => {
+    expect(probenFeldHinweis('F02')).toBeUndefined();
+    expect(probenFeldHinweis(undefined)).toBeUndefined();
+    expect(probenFeldHinweis('FO2')).toMatch(/zwei Ziffern/);
+    expect(probenFeldHinweis('F2')).toMatch(/zwei Ziffern/);
+    expect(probenFeldHinweis('F123')).toMatch(/zwei Ziffern/);
+  });
+  it('schlägt das nächste freie Feld vor', () => {
+    expect(nextProbenFeld([])).toBe('F01');
+    expect(nextProbenFeld(['F01', 'F03', undefined, 'XY'])).toBe('F04');
+    expect(nextProbenFeld(['F09'])).toBe('F10');
+  });
+});
+
+describe('w₀ bewusst leer lassen', () => {
+  const sg = { lambda: 1030e-9, tau: 900e-15, m2: 1.2, w0: 15e-6 };
+  it('Strahlengang belegt w₀ vor, wenn die Art w₀ braucht und w₀ leer ist', () => {
+    expect(vorbelegen({}, sg, true)).toEqual({ lambda: 1030e-9, tau: 900e-15, m2: 1.2, w0: 15e-6 });
+    // vorhandene Werte bleiben
+    expect(vorbelegen({ w0: 20e-6, lambda: 515e-9 }, sg, true)).toMatchObject({ w0: 20e-6, lambda: 515e-9 });
+  });
+  it('Art ohne w₀ (PWR): keine w₀-Vorbelegung, λ/τ/M² schon', () => {
+    const p = vorbelegen({}, sg, false);
+    expect(p.w0).toBeUndefined();
+    expect(p).toMatchObject({ lambda: 1030e-9, tau: 900e-15, m2: 1.2 });
+  });
+  it('Schalter an: w₀, Quelle und Beleg weg, Quelle „keine“; Strahlengangwechsel überschreibt w₀ nicht', () => {
+    const an = setW0Keine({ w0: 15e-6, w0Quelle: 'gemessen', w0Beleg: 'K-SPOT-001', fRep: 200e3 }, true);
+    expect(an).toEqual({ w0Quelle: 'keine', fRep: 200e3 });
+    expect(vorbelegen(an, sg, true).w0).toBeUndefined();
+    expect(w0Vorbelegbar(an, true)).toBe(false);
+  });
+  it('Schalter aus: Vorbelegung wie bisher', () => {
+    const aus = setW0Keine({ w0Quelle: 'keine', fRep: 200e3 }, false, sg.w0);
+    expect(aus).toEqual({ w0: 15e-6, fRep: 200e3 });
+    expect(setW0Keine({ w0Quelle: 'keine' }, false, undefined)).toEqual({});
+    expect(setW0Keine({ w0Quelle: 'keine' }, false, sg.w0, false)).toEqual({});
+  });
+  it('Quelle „keine“: keine Fluenz-/Kaustikwerte, auch wenn noch ein w₀ gespeichert wäre', () => {
+    const s = experimentSnapshot({ ePuls: 50e-6, fRep: 200e3, w0: 13e-6, w0Quelle: 'keine', lambda: 1030e-9 });
+    expect(s.werte.ePuls).toBeCloseTo(50e-6, 12);
+    expect(s.werte.F0).toBeUndefined();
+    expect(s.werte.zR).toBeUndefined();
+    expect(s.werte.w0).toBeUndefined();
+  });
+});
+
+describe('Pulspicker im Versuch', () => {
+  it('Snapshot mit f_eff und P_grund; ohne Teiler wie bisher', () => {
+    const s = experimentSnapshot({ ...exp().params, fRep: 300e3, pAvg: 0.2, ppTeiler: 30 });
+    expect(s.werte.fEff).toBeCloseTo(10e3, 6);
+    expect(s.werte.ePuls).toBeCloseTo(20e-6, 12);
+    expect(s.werte.pAvgGrund).toBeCloseTo(6, 9);
+    expect(experimentSnapshot(exp().params).werte.fEff).toBeUndefined();
+  });
+});
+
+describe('Duplizieren mit Bezug, Messaufbau und Teilfeldern', () => {
+  it('kopiert Bezug, Messung, Teilfelder und Schraffur als eigene Objekte, nicht Tages-Check und Kurve', () => {
+    const src = exp({
+      versuchsartId: 'a',
+      bezug: ['K-PWR-001'],
+      messung: { geraet: 'Ophir', ort: 'nach-scanner' },
+      params: {
+        ...exp().params,
+        teilfelder: [{ id: 't1', name: 'A', x: { parameter: 'ePuls', start: 4e-6, schritt: 4e-6, anzahl: 10 } }],
+        schraffur: { winkel: 90, richtung: 'uni' },
+      },
+      tagesCheck: { fokusZ0: 1e-3 },
+      kalibrierung: { punkte: [{ soll: 1, p: 1 }] },
+    });
+    const d = duplicateExperiment(src, { existingIds: [], seriesCode: 'B1', art: { id: 'a', kuerzel: 'THR' } });
+    expect(d.bezug).toEqual(['K-PWR-001']);
+    expect(d.bezug).not.toBe(src.bezug);
+    expect(d.messung).toEqual(src.messung);
+    expect(d.messung).not.toBe(src.messung);
+    expect(d.params.teilfelder).toEqual(src.params.teilfelder);
+    expect(d.params.teilfelder).not.toBe(src.params.teilfelder);
+    expect(d.params.schraffur).toEqual(src.params.schraffur);
+    expect('tagesCheck' in d).toBe(false);
+    expect('kalibrierung' in d).toBe(false);
+    const ohne = duplicateExperiment(exp({ versuchsartId: 'a' }), { existingIds: [], seriesCode: 'B1', art: { id: 'a', kuerzel: 'THR' } });
+    expect('bezug' in ohne).toBe(false);
+    expect('messung' in ohne).toBe(false);
+  });
+});
+
+describe('Filter nach Art und erweiterte Suche', () => {
+  const list = [
+    exp({ id: 'a', versuchsartId: 'thr', bezug: ['K-PWR-001'], probenFeld: 'F07' }),
+    exp({ id: 'b', versuchsartId: 'pwr', messung: { datei: 'leistungskurve_2611.csv' } }),
+  ];
+  const ids = (f: Parameters<typeof matchesFilter>[1]) => list.filter((e) => matchesFilter(e, f)).map((e) => e.id);
+  it('Art', () => expect(ids({ versuchsartId: 'pwr' })).toEqual(['b']));
+  it('Bezug, Probenfeld, Kurvendatei', () => {
+    expect(ids({ text: 'k-pwr-001' })).toEqual(['a']);
+    expect(ids({ text: 'f07' })).toEqual(['a']);
+    expect(ids({ text: 'leistungskurve' })).toEqual(['b']);
+  });
+});
+
+describe('Platzhalter aus der Vorlage', () => {
+  it('erkennt offene Platzhalter, ohne Doppelte, nicht bei Vergleichen', () => {
+    expect(offenePlatzhalter('Spannung <Motorspannung> V, Datei <Ordner/Datei>, nochmal <Motorspannung>')).toEqual(['<Motorspannung>', '<Ordner/Datei>']);
+    expect(offenePlatzhalter('E < 5 µJ > 3')).toEqual([]);
+    expect(offenePlatzhalter('<a\nb>')).toEqual([]);
+    expect(offenePlatzhalter('<x>')).toEqual(['<x>']);
+    expect(offenePlatzhalter(undefined)).toEqual([]);
+    expect(offenePlatzhalter(`<${'x'.repeat(41)}>`)).toEqual([]);
+  });
+  it('Vorlage einfügen hängt an', () => {
+    expect(vorlageEinfuegen(undefined, 'Ziel: <Ziel>')).toBe('Ziel: <Ziel>');
+    expect(vorlageEinfuegen('Rand ok\n', 'Ziel: <Ziel>')).toBe('Rand ok\n\nZiel: <Ziel>');
+  });
+  it('Filter „offen“ und Suche über Teilfelder, Schraffur, Tages-Check', () => {
+    const list = [
+      exp({ id: 'a', bemerkung: 'Preset: <Preset>' }),
+      exp({ id: 'b', params: { teilfelder: [{ id: 't1', name: 'D1', notiz: 'Referenz' }], schraffur: { skywriting: 'Modus 2' } } }),
+      exp({ id: 'c', tagesCheck: { marken: 'L-Linien', fokusNotiz: 'Linienraster' }, kalibrierung: { punkte: [], gueltig: 'Preset 80 W' } }),
+    ];
+    const ids = (f: Parameters<typeof matchesFilter>[1]) => list.filter((e) => matchesFilter(e, f)).map((e) => e.id);
+    expect(ids({ offen: true })).toEqual(['a']);
+    expect(ids({ text: 'd1' })).toEqual(['b']);
+    expect(ids({ text: 'referenz' })).toEqual(['b']);
+    expect(ids({ text: 'modus' })).toEqual(['b']);
+    expect(ids({ text: 'l-linien' })).toEqual(['c']);
+    expect(ids({ text: 'linienraster' })).toEqual(['c']);
+    expect(ids({ text: '80 w' })).toEqual(['c']);
+  });
+  it('Wärmewerte nur mit κ, Snapshot unverändert', () => {
+    const p = exp().params;
+    expect(deriveExperiment(p).lthPeriode).toBeUndefined();
+    expect(deriveExperiment(p, 8.36e-7).lthPeriode).toBeDefined();
+    expect(Object.keys(experimentSnapshot(p).werte)).not.toContain('lthPeriode');
+    expect(Object.keys(experimentSnapshot(p).werte)).not.toContain('tPeriode');
   });
 });

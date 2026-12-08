@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { litValuesRepo, materialsRepo, removeMaterialCascade, samplesRepo } from '../../data/repos';
-import { MATERIAL_CLASSES, type LitGroesse, type Material, type MaterialClass } from '../../data/types';
+import { MATERIAL_CLASSES, type Beleg, type LitGroesse, type Material, type MaterialClass } from '../../data/types';
 import { LIT_GROESSE_LABEL, MATERIAL_CLASS_LABEL, probeLabel } from '../../data/labels';
-import { NumberInput } from '../../components/NumberInput';
-import { SelectField, TextArea, TextField } from '../../components/fields';
+import { BelegNumber } from '../equipment/BelegField';
+import { thermalDiffusivity } from '../../core/physics/thermal';
+import { CheckField, SelectField, TextArea, TextField } from '../../components/fields';
 import { useAutosave } from '../../components/useAutosave';
 import { SaveBadge } from '../../components/SaveBadge';
 import { BackLink } from '../../components/MasterDetail';
 import { formatLitConditions, formatLitValue } from './litFormat';
-import { formatSI } from '../../core/physics/units';
+import { formatIn, formatSI, type Quantity } from '../../core/physics/units';
+import { dickeWarnung } from '../../core/plausibility';
 
 function MaterialForm({ material }: { material: Material }) {
   const { draft, change, status, error } = useAutosave(
@@ -24,8 +26,10 @@ function MaterialForm({ material }: { material: Material }) {
         brechungsindex: d.brechungsindex,
         dichte: d.dichte,
         waermeleitfaehigkeit: d.waermeleitfaehigkeit,
+        waermekapazitaet: d.waermekapazitaet,
         schmelzTemp: d.schmelzTemp,
         notizen: d.notizen,
+        belege: d.belege && Object.keys(d.belege).length ? d.belege : undefined,
       }),
     (d) =>
       d.name.trim() === ''
@@ -35,7 +39,30 @@ function MaterialForm({ material }: { material: Material }) {
           : undefined,
   );
   const [units, setUnits] = useState<Record<string, string>>({});
+  const [belegeEdit, setBelegeEdit] = useState(false);
   const u = (k: string) => ({ unit: units[k], onUnitChange: (x: string) => setUnits((s) => ({ ...s, [k]: x })) });
+  type StoffKey = 'bandluecke' | 'brechungsindex' | 'dichte' | 'waermeleitfaehigkeit' | 'waermekapazitaet' | 'schmelzTemp';
+  /** Stoffwert mit Herkunft (Beleg je Feldname, leerer Beleg wird entfernt). */
+  const stoff = (k: StoffKey, label: string, symbol: string, quantity: Quantity) => (
+    <BelegNumber
+      label={label}
+      symbol={symbol}
+      quantity={quantity}
+      value={draft[k]}
+      {...u(k)}
+      onChange={(v) => change((d) => ({ ...d, [k]: v }))}
+      beleg={draft.belege?.[k]}
+      edit={belegeEdit}
+      onBeleg={(b: Beleg) =>
+        change((d) => {
+          // leerer Beleg wird entfernt
+          const rest = Object.fromEntries(Object.entries(d.belege ?? {}).filter(([key]) => key !== k));
+          return { ...d, belege: b.unbestaetigt || b.quelle ? { ...rest, [k]: b } : rest };
+        })
+      }
+    />
+  );
+  const kappa = thermalDiffusivity(draft.waermeleitfaehigkeit, draft.dichte, draft.waermekapazitaet);
 
   return (
     <section className="card">
@@ -60,27 +87,21 @@ function MaterialForm({ material }: { material: Material }) {
           onChange={(v) => v && change((d) => ({ ...d, klasse: v }))}
         />
       </div>
-      <p className="muted small">Stoffdaten nur mit Quelle eintragen (Quelle in den Notizen oder als Literaturwert).</p>
+      <p className="muted small">Stoffdaten nur mit Quelle eintragen (je Wert als Beleg, in den Notizen oder als Literaturwert).</p>
+      <CheckField label="Belege bearbeiten (Quelle, unbestätigt)" checked={belegeEdit} onChange={setBelegeEdit} />
       <div className="two-col">
-        <NumberInput label="Bandlücke" symbol="E_g" quantity="bandgap" value={draft.bandluecke} onChange={(v) => change((d) => ({ ...d, bandluecke: v }))} />
-        <NumberInput label="Brechungsindex" symbol="n" quantity="none" value={draft.brechungsindex} onChange={(v) => change((d) => ({ ...d, brechungsindex: v }))} />
-        <NumberInput label="Dichte" symbol="ρ" quantity="density" value={draft.dichte} {...u('dichte')} onChange={(v) => change((d) => ({ ...d, dichte: v }))} />
-        <NumberInput
-          label="Wärmeleitfähigkeit"
-          symbol="λ_th"
-          quantity="thermalConductivity"
-          value={draft.waermeleitfaehigkeit}
-          onChange={(v) => change((d) => ({ ...d, waermeleitfaehigkeit: v }))}
-        />
+        {stoff('bandluecke', 'Bandlücke', 'E_g', 'bandgap')}
+        {stoff('brechungsindex', 'Brechungsindex', 'n', 'none')}
+        {stoff('dichte', 'Dichte', 'ρ', 'density')}
+        {stoff('waermeleitfaehigkeit', 'Wärmeleitfähigkeit', 'λ_th', 'thermalConductivity')}
+        {stoff('waermekapazitaet', 'Spez. Wärmekapazität', 'c_p', 'heatCapacity')}
+        {stoff('schmelzTemp', 'Schmelz-/Erweichungstemperatur', 'T_m', 'temperature')}
       </div>
-      <NumberInput
-        label="Schmelz-/Erweichungstemperatur"
-        symbol="T_m"
-        quantity="temperature"
-        value={draft.schmelzTemp}
-        {...u('schmelzTemp')}
-        onChange={(v) => change((d) => ({ ...d, schmelzTemp: v }))}
-      />
+      <p className="muted small">
+        Temperaturleitfähigkeit κ = λ_th / (ρ c_p):{' '}
+        {kappa !== undefined ? <strong>{formatIn(kappa, 'diffusivity', 'mm²/s')}</strong> : 'braucht λ_th, ρ und c_p'} – für die Wärmewerte
+        im Versuch und im Rechner.
+      </p>
       <TextArea label="Notizen (z. B. Absorption bei λ, Quellen)" value={draft.notizen} onChange={(v) => change((d) => ({ ...d, notizen: v }))} />
     </section>
   );
@@ -168,7 +189,7 @@ export function MaterialDetail() {
                   <div className="list-main">
                     <span className="list-title">{probeLabel(s)}</span>
                     <span className="muted small">
-                      {[s.lieferant, s.charge && `Charge ${s.charge}`, s.dicke !== undefined && `d = ${formatSI(s.dicke, 'm')}`, s.lagerort]
+                      {[s.lieferant, s.charge && `Charge ${s.charge}`, s.dicke !== undefined && `d = ${formatSI(s.dicke, 'm')}${dickeWarnung(s.dicke) ? ' ⚠︎ Einheit prüfen' : ''}`, s.lagerort]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

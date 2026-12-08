@@ -6,7 +6,7 @@ import { getDeviceId, getSetting, setSetting } from '../../data/repos/settings';
 import { buildCsv } from '../../core/exchange/exportCsv';
 import { exportFileName, MASTER_CSV, MASTER_JSON, serializeExport } from '../../core/exchange/exportJson';
 import { planMerge, totalCounts, type MergePlan } from '../../core/exchange/importMerge';
-import { parseExport, type ExportFile, type ValidationIssue } from '../../core/exchange/schema';
+import type { ExportFile, ValidationIssue } from '../../core/exchange/format';
 import { ensurePermission, pickMasterFolder, shareOrDownload, supportsMasterFolder } from './fileio';
 import { readMaster, writeMaster } from '../../data/master';
 import { ImportPreview } from './ImportPreview';
@@ -73,6 +73,8 @@ export function ExchangeSection() {
 
   /** Datei prüfen und Vorschau zeigen. */
   const preview = async (text: string, source: string, thenWriteMaster = false) => {
+    // zod-Validierung erst hier laden (hält das Start-Bundle klein; offline aus dem Service-Worker-Cache)
+    const { parseExport } = await import('../../core/exchange/schema');
     const parsed = parseExport(text, SCHEMA_VERSION);
     if (parsed.fatal || !parsed.file) {
       setMsg({ kind: 'warn', text: parsed.fatal ?? 'Datei unbrauchbar.' });

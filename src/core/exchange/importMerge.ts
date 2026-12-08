@@ -10,7 +10,7 @@
  * 7. Alle Versuche aus der Datei gelten als exportiert → `idFixiert` (ohne neuen `updatedAt`).
  */
 import { SYNC_TABLES, type Base, type SyncTable } from '../../data/types';
-import { emptyData, type ExportData } from './schema';
+import { emptyData, type ExportData } from './format';
 
 export interface TableCounts {
   neu: number;

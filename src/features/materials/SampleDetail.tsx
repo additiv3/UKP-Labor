@@ -5,6 +5,8 @@ import { materialsRepo, samplesRepo } from '../../data/repos';
 import type { Material, Sample } from '../../data/types';
 import { sanitizeIdPart } from '../../core/ids';
 import { probeLabel } from '../../data/labels';
+import { formatSI } from '../../core/physics/units';
+import { dickeWarnung } from '../../core/plausibility';
 import { NumberInput } from '../../components/NumberInput';
 import { TextArea, TextField } from '../../components/fields';
 import { useAutosave } from '../../components/useAutosave';
@@ -59,8 +61,11 @@ function SampleForm({ sample, material }: { sample: Sample; material: Material |
           symbol="d"
           quantity="length"
           value={draft.dicke}
-          unit={unit}
+          unit={unit ?? 'mm'}
           onUnitChange={setUnit}
+          placeholder="z. B. 2"
+          warn={dickeWarnung(draft.dicke)}
+          hint={draft.dicke !== undefined ? `= ${formatSI(draft.dicke, 'm')}` : 'Einheit rechts wählen (Standard mm)'}
           onChange={(v) => change((d) => ({ ...d, dicke: v }))}
         />
         <TextField label="Oberfläche" value={draft.oberflaeche} placeholder="z. B. poliert, DSP" onChange={(v) => change((d) => ({ ...d, oberflaeche: v }))} />

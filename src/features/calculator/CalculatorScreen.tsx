@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { componentsRepo } from '../../data/repos';
+import { componentsRepo, experimentsRepo, materialsRepo } from '../../data/repos';
+import { alleKurven, frequenzWeichtAb, sollwert } from '../../core/leistungskurve';
+import { leistungBeiSoll, pulsenergieBeiSoll } from '../../core/physics/kalibrierung';
+import { thermalDiffusivity } from '../../core/physics/thermal';
+import { formatDateDe } from '../../core/logbook';
 import { checkLimits, type LimitField } from '../../core/limits';
 import { laserLimits } from '../../data/equipment';
 import { PresetPanel } from './PresetPanel';
@@ -10,6 +14,7 @@ import { derive } from '../../core/physics/derive';
 import { pulseEnergyForFluence, transmissionForTarget } from '../../core/physics/fluence';
 import { FORMULAS } from '../../core/physics/formulas';
 import { formatIn, formatNumber, formatSI } from '../../core/physics/units';
+import { validatePickerDivider } from '../../core/physics/pulsepicker';
 import { NumberInput } from '../../components/NumberInput';
 import { ResultTile } from '../../components/ResultTile';
 import { Segmented } from '../../components/Segmented';
@@ -37,6 +42,11 @@ export function CalculatorScreen() {
   const laser = asLaser(components?.find((c) => c.id === s.preset.laserId));
   const scanner = asScanner(components?.find((c) => c.id === s.preset.scannerId));
   const optik = asOptik(components?.find((c) => c.id === s.preset.optikId));
+  const material = useLiveQuery(() => (s.preset.materialId ? materialsRepo.get(s.preset.materialId) : Promise.resolve(undefined)), [s.preset.materialId]);
+  const kappaMaterial = thermalDiffusivity(material?.waermeleitfaehigkeit, material?.dichte, material?.waermekapazitaet);
+  // Versuche mit Leistungskurve (z. B. K-PWR-001)
+  const kurven = useLiveQuery(async () => alleKurven(await experimentsRepo.list()), []);
+  const kurve = kurven?.find((k) => k.versuch.id === s.kurveId);
 
   const field = (k: CalcField, extra: { warn?: string; hint?: string; allowNegative?: boolean; placeholder?: string } = {}) => {
     const def = CALC_FIELDS[k];
@@ -62,12 +72,14 @@ export function CalculatorScreen() {
   const burst = d.nBurst !== undefined;
 
   // Grenzwerte gegen Datenblatt (an der Quelle). Die Energie-Warnung erscheint am gerade sichtbaren Eingabefeld.
+  // Mit Pulspicker: P_max gegen die Leistung der Quelle bei Grundfrequenz (E_p · f_rep), f_rep-Grenzen gegen f_rep
+  const pp = d.ppTeiler !== undefined;
   const lim = checkLimits(
-    { lambda: v.lambda, tau: v.tau, pAvg: d.pAvgQuelle, ePuls: d.ePulsQuelle, fRep: v.fRep, v: v.v },
+    { lambda: v.lambda, tau: v.tau, pAvg: d.pAvgGrund ?? d.pAvgQuelle, ePuls: d.ePulsQuelle, fRep: v.fRep, v: v.v },
     laserLimits(laser, v.lambda),
     scanner,
   );
-  const energyWarn = [lim.pAvg, lim.ePuls].filter(Boolean).join(' · ') || undefined;
+  const energyWarn = [lim.pAvg && pp ? 'E_p · f_rep über P_max der Laserquelle' : lim.pAvg, lim.ePuls].filter(Boolean).join(' · ') || undefined;
   const limits: Partial<Record<LimitField, string>> = { ...lim, pAvg: energyWarn, ePuls: energyWarn };
 
   // Unterrechner: Abschwächung für Zielfluenz (auf der Oberfläche, also mit w(z))
@@ -110,7 +122,12 @@ export function CalculatorScreen() {
             {s.energyMode === 'pAvg'
               ? field('pAvg', { hint: d.ePulsQuelle !== undefined ? `→ E_p = ${formatSI(d.ePulsQuelle, 'J')}` : undefined })
               : field('ePuls', { hint: d.pAvgQuelle !== undefined ? `→ P_avg = ${formatSI(d.pAvgQuelle, 'W')}` : undefined })}
-            {field('fRep')}
+            {field('fRep', { hint: pp ? 'Grundfrequenz der Quelle (Grenzwerte gelten hierfür)' : undefined })}
+            {field('ppTeiler', {
+              placeholder: '1',
+              warn: validatePickerDivider(v.ppTeiler),
+              hint: pp && d.fEff !== undefined ? `f_eff = ${formatSI(d.fEff, 'Hz')} (E_p ↔ P_avg, Δx)` : 'leer = ohne Pulspicker',
+            })}
             {burst && (
               <p className="notice small">
                 Burst aktiv: n = {d.nBurst}, Energie/Leistung gelten pro Burst. Spitzenleistung, Intensität und Abtrag
@@ -173,6 +190,17 @@ export function CalculatorScreen() {
             {field('delta')}
             {field('s', { hint: 'Optional, für F_th(N) mit Inkubation' })}
             {field('nPulse')}
+            {field('kappa', {
+              hint:
+                kappaMaterial !== undefined
+                  ? `Werkstoff: ${formatIn(kappaMaterial, 'diffusivity', 'mm²/s')} aus λ_th / (ρ c_p)`
+                  : 'Optional, für Wärmewerte (l_th zwischen Pulsen)',
+            })}
+            {kappaMaterial !== undefined && v.kappa !== kappaMaterial && (
+              <button type="button" className="btn btn-small" onClick={() => set('kappa')(kappaMaterial)}>
+                κ vom Werkstoff übernehmen
+              </button>
+            )}
           </section>
         </div>
 
@@ -186,7 +214,20 @@ export function CalculatorScreen() {
                 sub={burst ? `E_sub = ${formatSI(d.ePulsSub, 'J')}` : undefined}
                 tex={`\\begin{gathered}${FORMULAS.ePuls}\\\\ ${FORMULAS.transmission}\\end{gathered}`}
               />
-              <ResultTile label="P_avg am Werkstück" value={formatSI(d.pAvg, 'W')} tex={FORMULAS.pAvg} />
+              <ResultTile
+                label="P_avg am Werkstück"
+                value={formatSI(d.pAvg, 'W')}
+                tex={FORMULAS.pAvg}
+                sub={pp && d.pAvgGrund !== undefined ? `Quelle bei f_rep: ${formatSI(d.pAvgGrund, 'W')}` : undefined}
+              />
+              {pp && (
+                <ResultTile
+                  label="f_eff (Pulspicker)"
+                  value={formatSI(d.fEff, 'Hz')}
+                  tex={FORMULAS.fEff}
+                  sub={d.fEff ? `Pulsperiode ${formatSI(1 / d.fEff, 's')}` : undefined}
+                />
+              )}
               <ResultTile label={burst ? 'P_pk (Sub-Puls)' : 'Spitzenleistung P_pk'} value={formatSI(d.pPk, 'W')} tex={FORMULAS.pPk} />
               <ResultTile label={burst ? 'I₀ (Sub-Puls)' : 'Spitzenintensität I₀'} value={formatIn(d.I0, 'intensity')} tex={FORMULAS.I0} />
             </div>
@@ -298,6 +339,71 @@ export function CalculatorScreen() {
                 warn={tZiel !== undefined && tZiel > 1 ? 'Ziel mit der Quelle nicht erreichbar' : undefined}
               />
             </div>
+          </section>
+
+          {d.lthPeriode !== undefined && (
+            <section>
+              <h2>Wärme (Abschätzung)</h2>
+              <div className="tiles">
+                <ResultTile label="Pulsperiode t_P" value={formatSI(d.tPeriode, 's')} tex={FORMULAS.tPeriode} />
+                <ResultTile label="l_th zwischen Pulsen" value={formatSI(d.lthPeriode, 'm')} tex={FORMULAS.lthPeriode} />
+                <ResultTile
+                  label="l_th / w(z)"
+                  value={formatNumber(d.lthVerhaeltnis, 3)}
+                  tex={FORMULAS.lthVerhaeltnis}
+                  sub={d.lthVerhaeltnis === undefined ? undefined : d.lthVerhaeltnis < 0.1 ? 'Wärme bleibt im Spot → Akkumulation möglich' : d.lthVerhaeltnis > 1 ? 'Wärme verteilt sich zwischen den Pulsen' : 'Übergangsbereich'}
+                />
+                <ResultTile label="l_th während τ" value={formatSI(d.lthTau, 'm')} tex={FORMULAS.lthTau} />
+                <ResultTile label="Verweilzeit 2w/v" value={formatSI(d.tVerweil, 's')} tex={FORMULAS.tVerweil} />
+              </div>
+              <p className="muted small">Modellfreie Größenordnungen, keine Temperatur. Konvention l_th = √(κt).</p>
+            </section>
+          )}
+
+          <section className="card">
+            <h2>Leistungskurve</h2>
+            {kurven && kurven.length > 0 ? (
+              <>
+                <label className="field">
+                  <span>Kurve aus Versuch</span>
+                  <select value={s.kurveId ?? ''} onChange={(e) => update((st) => ({ ...st, kurveId: e.target.value || undefined }))}>
+                    <option value="">– wählen –</option>
+                    {kurven.map((k) => (
+                      <option key={k.versuch.id} value={k.versuch.id}>
+                        {k.versuch.versuchsId} · {formatDateDe(k.versuch.datum)}
+                        {k.gueltig ? ` · ${k.gueltig}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {kurve && (
+                  <>
+                    <div className="tiles">
+                      <ResultTile
+                        label={`Sollwert für E_p (Quelle)${kurve.einheit ? ` [${kurve.einheit}]` : ''}`}
+                        value={formatNumber(sollwert(kurve, d.ePulsQuelle), 4)}
+                        tex={FORMULAS.sollKurve}
+                        sub={d.ePulsQuelle !== undefined ? `E_p = ${formatSI(d.ePulsQuelle, 'J')} · f_K = ${formatSI(kurve.fKurve, 'Hz')}` : 'E_p bzw. P_avg eingeben'}
+                        warn={d.ePulsQuelle !== undefined && sollwert(kurve, d.ePulsQuelle) === undefined ? 'außerhalb der Kurve' : undefined}
+                      />
+                    </div>
+                    {d.fEff !== undefined && frequenzWeichtAb(kurve, d.fEff) && (
+                      <p className="field-hint">Rechner-f_eff ({formatSI(d.fEff, 'Hz')}) weicht von der Frequenz der Kurve ab.</p>
+                    )}
+                    <h3 className="group-title">Umgekehrt: Sollwert → E_p</h3>
+                    {field('kurveSoll', { placeholder: kurve.einheit ? `in ${kurve.einheit}` : undefined })}
+                    <div className="tiles">
+                      <ResultTile label="P_avg laut Kurve" value={formatSI(leistungBeiSoll(kurve.punkte, v.kurveSoll), 'W')} />
+                      <ResultTile label="E_p laut Kurve" value={formatSI(pulsenergieBeiSoll(kurve.punkte, v.kurveSoll, kurve.fKurve), 'J')} />
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="muted small">
+                Noch keine Leistungskurve: im Logbuch bei einem Versuch der Art PWR unter „Leistungsmessung“ die Stützpunkte einfügen.
+              </p>
+            )}
           </section>
 
           <section className="card">

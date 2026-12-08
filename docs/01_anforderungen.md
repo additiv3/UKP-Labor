@@ -14,13 +14,16 @@
 - Versuch erfassen: Versuchs-ID, Datum, Anlage, Laserquelle, Optik/Scanner, Probe, eingestellte Parameter
   (Wellenlänge, Pulsdauer, Leistung bzw. Pulsenergie, Repetitionsrate, Burst, Abschwächung, Fokuslage,
   Scangeschwindigkeit, Pulsabstand, Hatch, Pulszahl/Überfahrten, Scanstrategie, Atmosphäre/Absaugung),
-  Strahlradius w0 **mit Quelle** (Datenblatt / berechnet / D²-gemessen), Bemerkung (Freitext), Tags, Status.
+  Pulspicker-Teiler, Strahlradius w0 **mit Quelle** (Datenblatt / berechnet / D²-gemessen / gemessen / übernommen /
+  bewusst nicht angegeben), Punkt-/Parameterraster, Bezug auf Kalibrierversuche, bei Leistungsmessungen Messaufbau
+  (Messgerät, Messort, Sollgröße, Kurvendatei), Bemerkung (Freitext), Tags, Status.
 - Abgeleitete Werte (Fluenz, Überlapp, Pulse pro Spot …) werden automatisch berechnet und angezeigt;
   zusätzlich als Snapshot gespeichert (mit Formelversion), damit spätere Korrekturen nachvollziehbar sind.
 - **Matrix-Generator:** Reihe aus Parametergitter erzeugen (z. B. Pulsenergie × Pulszahl), vergibt fortlaufende IDs.
 - **Duplizieren** eines Versuchs als Vorlage (häufigster Arbeitsablauf im Labor).
 - Versuchs-ID-Schema: `<Reihe>-<Art>-<lfd. Nr. 3-stellig>`, z. B. `K-SPOT-001`, `B1-ABL-004`. Lfd. Nr. automatisch je Reihe + Art;
-  IDs werden nie geändert und nie wiederverwendet (ab 0.11). Proben-ID `<Werkstoffkürzel>-<NNN>`, z. B. `FS-001`.
+  Bis zum ersten Export folgt die ID einem Wechsel von Reihe oder Art (ab 0.12), danach wird sie nie geändert; Nummern
+  werden nicht wiederverwendet. Proben-ID `<Werkstoffkürzel>-<NNN>`, z. B. `FS-001`; Feld auf der Probe `F01` … `F99`.
 - Liste mit Filter (Reihe, Material, Anlage, Tag, Zeitraum) und Volltextsuche.
 
 ### 2. Rechner

@@ -12,6 +12,22 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Selten geänderte Grundbibliotheken als eigener Chunk: Bei einem App-Update lädt der Service Worker nur den
+            // App-Code neu. KaTeX, zod und uPlot bleiben bewusst außen vor (werden erst bei Bedarf geladen).
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|dexie|dexie-react-hooks)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({

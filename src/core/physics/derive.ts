@@ -25,8 +25,10 @@ import {
 } from './ablation';
 import { lineOverlap, processingTime, pulseOverlap, pulsesPerArea2D, pulsesPerSpot1D, pulseSpacing } from './scan';
 import { burstCount, burstDuration, burstEnergyForSubFluence, subPulseEnergy, subPulseSpacing } from './burst';
+import { effectiveRepRate, pickerDivider, sourcePowerAtBaseRate } from './pulsepicker';
+import { diffusionLength, dwellTime, pulsePeriod } from './thermal';
 import { FORMEL_VERSION } from './version';
-import type { Num } from './util';
+import { div, type Num } from './util';
 
 export interface DeriveInput {
   /** m */
@@ -38,8 +40,10 @@ export interface DeriveInput {
   pAvg?: number;
   /** J — an der Quelle; hat Vorrang vor pAvg, wenn beide angegeben */
   ePuls?: number;
-  /** Hz — Burst- bzw. Pulsfolgefrequenz */
+  /** Hz — Grundfrequenz der Quelle (Burst- bzw. Pulsfolgefrequenz vor dem Pulspicker) */
   fRep?: number;
+  /** Pulspicker-Teiler; ab 2 (gerundet) gilt f_eff = f_rep/Teiler für E_p ↔ P_avg und den Pulsabstand */
+  ppTeiler?: number;
   /** Sub-Pulse pro Burst; < 2 oder leer = kein Burst. E_p/P_avg gelten dann pro Burst. */
   burstN?: number;
   /** Hz — Intra-Burst-Frequenz */
@@ -72,12 +76,20 @@ export interface DeriveInput {
   /** m² */
   area?: number;
   nLayer?: number;
+  /** m²/s — Temperaturleitfähigkeit des Werkstoffs (für Wärmekenngrößen) */
+  kappa?: number;
 }
 
 export interface Derived {
+  /** Pulspicker-Teiler (nur bei Teiler ≥ 2) */
+  ppTeiler: Num;
+  /** Hz — effektive Repetitionsrate f_rep / Teiler (ohne Pulspicker = f_rep) */
+  fEff: Num;
+  /** W — Leistung der Quelle bei Grundfrequenz E_p · f_rep (nur mit Pulspicker; Vergleich mit P_max) */
+  pAvgGrund: Num;
   /** J — an der Quelle */
   ePulsQuelle: Num;
-  /** W — an der Quelle */
+  /** W — an der Quelle (nach dem Pulspicker, bei f_eff) */
   pAvgQuelle: Num;
   transmission: number;
   /** J — am Werkstück */
@@ -139,11 +151,24 @@ export interface Derived {
   Topt: Num;
   /** s */
   tFlaeche: Num;
+  /** s — Pulsperiode 1/f_eff (ab Formelversion 1.3) */
+  tPeriode: Num;
+  /** m — thermische Diffusionslänge während der Pulsdauer √(κτ) */
+  lthTau: Num;
+  /** m — thermische Diffusionslänge zwischen zwei Pulsen √(κ/f_eff) */
+  lthPeriode: Num;
+  /** l_th(t_P) / w(z): ≪ 1 → Wärme verlässt den Spot zwischen zwei Pulsen kaum */
+  lthVerhaeltnis: Num;
+  /** s — Verweilzeit 2w(z)/v */
+  tVerweil: Num;
 }
 
 export function derive(i: DeriveInput): Derived {
-  const ePulsQuelle = i.ePuls ?? pulseEnergy(i.pAvg, i.fRep);
-  const pAvgQuelle = i.ePuls !== undefined ? averagePower(i.ePuls, i.fRep) : i.pAvg;
+  // Pulspicker: E_p ↔ P_avg und Pulsabstand mit f_eff; ohne Teiler ist f_eff = f_rep (identisch zu Formelversion 1.1)
+  const nPP = pickerDivider(i.ppTeiler);
+  const fEff = effectiveRepRate(i.fRep, i.ppTeiler);
+  const ePulsQuelle = i.ePuls ?? pulseEnergy(i.pAvg, fEff);
+  const pAvgQuelle = i.ePuls !== undefined ? averagePower(i.ePuls, fEff) : i.pAvg;
   const transmission = i.transmission ?? 1;
   const ePuls = ePulsQuelle === undefined ? undefined : ePulsQuelle * transmission;
   const pAvg = pAvgQuelle === undefined ? undefined : pAvgQuelle * transmission;
@@ -166,14 +191,21 @@ export function derive(i: DeriveInput): Derived {
   // Wirkfluenz für den Abtrag: Sub-Puls bei Burst, sonst Puls
   const fWirk = n === undefined ? F0z : F0zSub;
   const nMul = (x: Num): Num => (x === undefined || n === undefined ? x : n * x);
-  const dx = i.pulsabstand ?? pulseSpacing(i.v, i.fRep);
+  const dx = i.pulsabstand ?? pulseSpacing(i.v, fEff);
 
   // Für Abtrag zählt die Fluenz auf der Oberfläche (Defokus) und die effektive Schwelle (Inkubation).
   const fthEff = i.s !== undefined && i.nPulse !== undefined ? incubationThreshold(i.fth, i.nPulse, i.s) : i.fth;
   const F0opt = optimumFluence(fthEff);
   const EpOpt = n === undefined ? pulseEnergyForFluence(F0opt, wz) : burstEnergyForSubFluence(F0opt, wz, n);
 
+  // Wärme (modellfrei, Formelversion 1.3)
+  const tPeriode = pulsePeriod(fEff);
+  const lthPeriode = diffusionLength(i.kappa, tPeriode);
+
   return {
+    ppTeiler: nPP,
+    fEff,
+    pAvgGrund: nPP === undefined ? undefined : sourcePowerAtBaseRate(ePulsQuelle, i.fRep),
     ePulsQuelle,
     pAvgQuelle,
     transmission,
@@ -210,6 +242,11 @@ export function derive(i: DeriveInput): Derived {
     EpOpt,
     Topt: transmissionForTarget(EpOpt, ePulsQuelle),
     tFlaeche: processingTime(i.nLayer, i.area, i.v, i.hatch),
+    tPeriode,
+    lthTau: diffusionLength(i.kappa, i.tau),
+    lthPeriode,
+    lthVerhaeltnis: div(lthPeriode, wz),
+    tVerweil: dwellTime(wz, i.v),
   };
 }
 

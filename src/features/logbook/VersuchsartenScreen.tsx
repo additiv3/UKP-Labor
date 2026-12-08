@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { versuchsartenRepo } from '../../data/repos';
 import type { Versuchsart } from '../../data/types';
 import { validateArtKuerzel } from '../../core/ids';
-import { TextArea, TextField } from '../../components/fields';
+import { CheckField, TextArea, TextField } from '../../components/fields';
 import { useAutosave } from '../../components/useAutosave';
 import { SaveBadge } from '../../components/SaveBadge';
 import { BackLink } from '../../components/MasterDetail';
@@ -49,6 +49,8 @@ export function VersuchsartenScreen() {
                 <div className="list-main">
                   <span className="list-title">
                     <strong>{a.kuerzel}</strong> {a.name}
+                    {a.brauchtW0 === false && <span className="chip chip-note">ohne w₀</span>}
+                    {a.leistungsmessung && <span className="chip chip-note">Leistungsmessung</span>}
                   </span>
                   {a.beschreibung && <span className="muted small">{a.beschreibung}</span>}
                 </div>
@@ -90,7 +92,15 @@ export function VersuchsartenScreen() {
 function ArtForm({ art, arten, locked }: { art: Versuchsart; arten: Versuchsart[]; locked: boolean }) {
   const { draft, change, status, error } = useAutosave(
     art,
-    (d) => versuchsartenRepo.update(d.id, { kuerzel: d.kuerzel, name: d.name, beschreibung: d.beschreibung }),
+    (d) =>
+      versuchsartenRepo.update(d.id, {
+        kuerzel: d.kuerzel,
+        name: d.name,
+        beschreibung: d.beschreibung,
+        brauchtW0: d.brauchtW0,
+        leistungsmessung: d.leistungsmessung,
+        vorlage: d.vorlage,
+      }),
     (d) => (locked ? undefined : kuerzelFehler(d.kuerzel, arten, d.id)) ?? (d.name.trim() === '' ? 'Name fehlt' : undefined),
   );
   return (
@@ -117,6 +127,30 @@ function ArtForm({ art, arten, locked }: { art: Versuchsart; arten: Versuchsart[
       )}
       <TextField label="Name" required value={draft.name} onChange={(v) => change((d) => ({ ...d, name: v ?? '' }))} />
       <TextArea label="Beschreibung" value={draft.beschreibung} onChange={(v) => change((d) => ({ ...d, beschreibung: v }))} />
+      <h3 className="group-title">Felder im Versuch</h3>
+      <CheckField
+        label="Braucht Fokusradius w₀"
+        checked={draft.brauchtW0 !== false}
+        onChange={(v) => change((d) => ({ ...d, brauchtW0: v }))}
+      />
+      <p className="field-hint">
+        Aus: w₀-Block eingeklappt, keine Vorbelegung aus dem Strahlengang, keine Fluenz-/Kaustikwerte (z. B. Leistungsmessung).
+      </p>
+      <CheckField
+        label="Felder der Leistungsmessung (Messgerät, Messort, Sollgröße, Kurvendatei)"
+        checked={draft.leistungsmessung === true}
+        onChange={(v) => change((d) => ({ ...d, leistungsmessung: v }))}
+      />
+      <h3 className="group-title">Vorlage für die Bemerkung</h3>
+      <TextArea
+        label="Vorlage"
+        rows={4}
+        value={draft.vorlage}
+        placeholder={'z. B.\nZiel: <Ziel>\nAuswertung: <Ordner/Datei>'}
+        hint="Steht in jedem neuen Versuch dieser Art in der Bemerkung. Platzhalter in spitzen Klammern (<Motorspannung>) gelten als offen, bis sie ersetzt sind; die App warnt bei durchgeführten Versuchen."
+        // leer = bewusst keine Vorlage (bleibt leer, auch bei späteren Updates)
+        onChange={(v) => change((d) => ({ ...d, vorlage: v ?? '' }))}
+      />
     </section>
   );
 }

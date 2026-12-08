@@ -50,4 +50,16 @@ describe('Rechner → Versuch', () => {
     const ohne = state({ v: { pAvg: 10, fRep: 200e3, burstN: 1 } });
     expect(calcToExperiment(ohne, derive(calcDeriveInput(ohne))).params.burst).toBeUndefined();
   });
+  it('Pulspicker: Teiler wird übernommen und geht in die Rechnung ein', () => {
+    const s = state({ energyMode: 'pAvg', v: { pAvg: 0.2, fRep: 300e3, ppTeiler: 30 } });
+    const d = derive(calcDeriveInput(s));
+    expect(d.fEff).toBeCloseTo(10e3, 6);
+    expect(d.ePulsQuelle).toBeCloseTo(20e-6, 12);
+    expect(calcToExperiment(s, d).params).toMatchObject({ fRep: 300e3, ppTeiler: 30, pAvg: 0.2 });
+  });
+  it('Pulspicker: neue Frequenz ohne Teiler ersetzt den alten Teiler', () => {
+    expect(mergeIntoParams({ fRep: 300e3, ppTeiler: 30 }, { fRep: 200e3 })).toEqual({ fRep: 200e3 });
+    expect(mergeIntoParams({ fRep: 300e3, ppTeiler: 30 }, { v: 1 })).toEqual({ fRep: 300e3, ppTeiler: 30, v: 1 });
+    expect(mergeIntoParams({ fRep: 300e3 }, { fRep: 300e3, ppTeiler: 10 })).toEqual({ fRep: 300e3, ppTeiler: 10 });
+  });
 });

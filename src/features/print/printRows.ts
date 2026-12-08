@@ -4,6 +4,8 @@
 import type { Experiment, ExperimentParams } from '../../data/types';
 import { experimentSnapshot } from '../../core/logbook';
 import { formatIn, formatNumber, formatSI } from '../../core/physics/units';
+import { effectiveRepRate, pickerDivider } from '../../core/physics/pulsepicker';
+import { schraffurText, teilfeldText } from '../../core/teilfelder';
 import { W0_QUELLE_LABEL } from '../logbook/labels';
 
 export type Row = [label: string, value: string];
@@ -13,17 +15,20 @@ const pct = (x: number) => `${formatNumber(x * 100, 4)} %`;
 /** Eingestellte Parameter in fester Reihenfolge. */
 export function paramRows(p: ExperimentParams): Row[] {
   const burst = p.burst?.anzahl !== undefined && Math.round(p.burst.anzahl) >= 2;
+  const teiler = pickerDivider(p.ppTeiler);
+  const keinW0 = p.w0Quelle === 'keine';
   const rows: [string, number | string | undefined, (x: never) => string][] = [
     ['Wellenlänge λ', p.lambda, (x: number) => formatIn(x, 'wavelength')],
     ['Pulsdauer τ (FWHM)', p.tau, (x: number) => formatSI(x, 's')],
     ['Mittlere Leistung P_avg', p.pAvg, (x: number) => formatSI(x, 'W')],
     [burst ? 'Burst-Energie E_burst' : 'Pulsenergie E_p', p.ePuls, (x: number) => formatSI(x, 'J')],
-    ['Repetitionsrate f_rep', p.fRep, (x: number) => formatSI(x, 'Hz')],
+    [teiler ? 'Grundfrequenz f_rep' : 'Repetitionsrate f_rep', p.fRep, (x: number) => formatSI(x, 'Hz')],
+    ['Pulspicker-Teiler', teiler, (x: number) => `${formatNumber(x)} → f_eff = ${formatSI(effectiveRepRate(p.fRep, x), 'Hz')}`],
     ['Sub-Pulse pro Burst n', p.burst?.anzahl, (x: number) => formatNumber(x)],
     ['Intra-Burst-Frequenz', p.burst?.freq, (x: number) => formatSI(x, 'Hz')],
     ['Burst-Info', p.burst?.info, (x: string) => x],
     ['Abschwächung T', p.transmission, pct],
-    ['Fokusradius w₀', p.w0, (x: number) => `${formatSI(x, 'm')}${p.w0Quelle ? ` (${W0_QUELLE_LABEL[p.w0Quelle]})` : ''}`],
+    ['Fokusradius w₀', keinW0 ? 'nicht angegeben' : p.w0, (x: number | string) => (typeof x === 'string' ? x : `${formatSI(x, 'm')}${p.w0Quelle ? ` (${W0_QUELLE_LABEL[p.w0Quelle]})` : ''}`)],
     ['Beleg w₀', p.w0Beleg, (x: string) => x],
     ['Strahlqualität M²', p.m2, (x: number) => formatNumber(x)],
     ['Fokuslage z', p.fokuslage, (x: number) => formatSI(x, 'm')],
@@ -33,6 +38,8 @@ export function paramRows(p: ExperimentParams): Row[] {
     ['Pulse pro Ort N', p.nPulse, (x: number) => formatNumber(x)],
     ['Überfahrten', p.ueberfahrten, (x: number) => formatNumber(x)],
     ['Scanstrategie', p.strategie, (x: string) => x],
+    ['Schraffur', schraffurText(p.schraffur), (x: string) => x],
+    ...(p.teilfelder ?? []).map((tf, i): [string, string, (x: string) => string] => [`Teilfeld ${i + 1}`, teilfeldText(tf, i), (x: string) => x]),
     ['Atmosphäre', p.atmosphaere, (x: string) => x],
     ['Absaugung', p.absaugung, (x: string) => x],
   ];
@@ -44,6 +51,8 @@ export function paramRows(p: ExperimentParams): Row[] {
 const DERIVED: [key: string, label: string, f: (x: number) => string][] = [
   ['ePuls', 'E_p am Werkstück', (x) => formatSI(x, 'J')],
   ['pAvg', 'P_avg am Werkstück', (x) => formatSI(x, 'W')],
+  ['fEff', 'Effektive Repetitionsrate f_eff', (x) => formatSI(x, 'Hz')],
+  ['pAvgGrund', 'Leistung der Quelle bei f_rep', (x) => formatSI(x, 'W')],
   ['ePulsSub', 'E_sub am Werkstück (Sub-Puls)', (x) => formatSI(x, 'J')],
   ['dtSub', 'Sub-Puls-Abstand Δt', (x) => formatSI(x, 's')],
   ['tBurst', 'Burst-Dauer', (x) => formatSI(x, 's')],

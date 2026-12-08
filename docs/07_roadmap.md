@@ -15,7 +15,9 @@ Status: ☐ offen · ◐ in Arbeit · ☑ fertig. Nach jedem Meilenstein aktuali
 | 0.9 | Druckansicht Versuch + Reihe, Burst-Rechner, Burst im Snapshot (Formelversion 1.1), Android-Check | ☑ |
 | 0.10 | Anlagenmodul: mehrere Laser und Bearbeitungsstationen je Anlage, Wellenlängen mit eigenen Grenzwerten, Strahlengänge, Status, Belege (unbestätigt/Quelle), Übersicht Stationen × Wellenlängen; Datenschema 2; private Importdatei der Laboranlagen | ☑ |
 | 0.11 | Versuchsart in der Versuchs-ID (`<Reihe>-<Art>-<NNN>`), Versuchsarten als synchronisierte Entität, Proben-IDs (`FS-001`), ID-Schutz (`idFixiert`), Probenfeld, w₀ „gemessen“ mit Beleg, Station/Strahlengang im Versuch; Datenschema 3; Ablageort `04_Versuche/logbuch/` | ☑ |
-| 0.12 | Wärmeakkumulation: modellfreie Kenngrößen, Werkstofffeld c_p, optional Akkumulationsmodell nach bestätigter Quelle | ☐ |
+| 0.12 | Backlog aus dem Laborbetrieb (`docs/10_backlog-aus-laborbetrieb.md`): Versuchs-ID folgt Reihe/Art bis zum Export, Probenfeld-Prüfung, Probendicke in mm, Pulspicker-Teiler (Formelversion 1.2), Punkt-/Parameterraster, w₀-Quellen „übernommen“/„keine“, Versuchsart „braucht w₀“, Bezug auf Kalibrierversuche, Felder der Leistungsmessung; Datenschema 4; kleineres Start-Bundle | ☑ |
+| 0.13 | Versuchsplanung aus dem Laborbetrieb: Teilfelder mit Parameterplan (CSV, Laborblatt), Schraffur als Felder, Tages-Check, Leistungskurve (Sollwert aus E_p), Vorlagen mit Platzhalter-Warnung; Wärme: modellfreie Kenngrößen, Werkstofffeld c_p (Formelversion 1.3); Datenschema 5 | ☑ |
+| 0.14 | Wärmeakkumulationsmodell nach bestätigter Primärquelle; weitere Punkte aus dem Laborbetrieb | ☐ |
 
 Hinweis: Export/Import (0.5) kommt bewusst früh, bevor echte Labordaten entstehen.
 
@@ -202,13 +204,95 @@ Hinweis: Export/Import (0.5) kommt bewusst früh, bevor echte Labordaten entsteh
 - **Snapshot:** Burst fließt in die abgeleiteten Werte ein → `FORMEL_VERSION` 1.0 → 1.1. Alte Snapshots bleiben unverändert.
 - **Android-Check:** Emulation in Chrome (Installieren, Zahlenfelder, Export/Teilen, Layout) + Checkliste fürs echte Gerät.
 
-## Plan 0.12
-- Kenngrößen ohne Modellannahme: Pulsperiode, thermische Diffusionslänge während τ und zwischen Pulsen, Vergleich mit w₀/Δx.
-- Werkstofffeld c_p (mit Quelle), κ = λ/(ρ·c_p) berechnet.
+## Stand 0.12 (umgesetzt 2026-11-26, veröffentlicht mit v0.13.0 am 2026-12-08)
+Quelle: `docs/10_backlog-aus-laborbetrieb.md` (Stand 20261125/26), alle Punkte erledigt.
+- **Versuchs-ID folgt Reihe/Art bis zum Export** (`autoVersuchsId` in `src/core/logbook.ts`): Wechsel von Art oder Reihe
+  vergibt die nächste Nummer des neuen Präfixes (K-SPOT-003 → K-PWR-001), solange `idFixiert` nicht gesetzt ist und die ID zum
+  bisherigen Präfix passte. Erwähnungen in Notizen bzw. Bezug/Beleg anderer Versuche → Rückfrage. Hinweis „ID angepasst“.
+- **Probenfeld:** Eingabe vereinheitlicht (Großschreibung, Buchstabe O → Ziffer 0, F3 → F03 beim Verlassen), Warnung außerhalb
+  `F01 … F99` und bei doppelt belegtem Feld derselben Probe, Knopf „Nächstes freies Feld“.
+- **Probendicke:** Eingabe standardmäßig in mm, Warnung unter 10 µm bzw. über 100 mm (`src/core/plausibility.ts`), ⚠︎ in der
+  Probenliste.
+- **Pulspicker** (`src/core/physics/pulsepicker.ts`, Formelversion 1.2): Feld „Pulspicker-Teiler“ im Versuch und im Rechner;
+  f_rep bleibt Grundfrequenz (Grenzwerte), f_eff = f_rep / Teiler für E_p ↔ P_avg, Pulsabstand, OL, N; P_max wird mit E_p · f_rep
+  verglichen. Kachel f_eff mit Pulsperiode, Snapshot `fEff`/`pAvgGrund` (nur mit Pulspicker), CSV `ppTeiler`, `fEff_kHz`,
+  Matrixachse „Pulspicker-Teiler“. Referenzwerte in `04_formeln.md`, Tests `pulsepicker.test.ts`.
+- **Punkt-/Parameterraster** (`params.raster`, `src/core/raster.ts`): je Achse Größe (E_p, P_avg, T, N, z, v, f_rep, Teiler,
+  Wiederholung, sonstige), Start, Δ, Anzahl, Pitch; Kopien; Kurztext und Punktzahl in Versuch, Druck und CSV (`raster`).
+- **w₀:** Quelle „übernommen“ (mit Beleg), Schalter „w₀ nicht angeben“ (`w0Quelle = 'keine'`, keine Vorbelegung, keine Fluenz-/
+  Kaustikwerte). Versuchsart `brauchtW0` (Seed PWR = false): w₀-Block eingeklappt, keine Vorbelegung.
+- **Bezug** (`bezug: string[]`): Versuchs-IDs als Links, Vorschläge PWR/SPOT zuerst, unbekannte IDs gelb; Rückverweis
+  „Verwendet von …“ im referenzierten Versuch. CSV `bezug`, Druckansicht.
+- **Leistungsmessung** (`messung`): Messgerät (Komponente und/oder Freitext), Messort, Sollgröße, Sollwerte, Datei der Kurve;
+  sichtbar bei Arten mit `leistungsmessung` (Seed PWR). CSV `messgeraet`, `messort`, `sollgroesse`, `sollwerte`, `kurvenDatei`.
+- **Datenschema 4:** Dexie-Version 4, Migration 3 → 4 in Datenbank und Datei (`migrateVersuchsartV3toV4`), Export
+  `schemaVersion: 4`; private Importdatei auf Schema 4 gehoben (Inhalt unverändert).
+- **Weitere Verbesserungen:** CSV mit `m2` und `absaugung`; „Alle Versuche“ mit Filter nach Art, Suche auch in Probenfeld,
+  Bezug, Beleg w₀, Messaufbau; Liste zeigt f_eff (÷Teiler); Duplizieren/Matrix übernehmen Bezug und Messaufbau; Versuchsformular
+  liest alle Versuche in einer Abfrage statt drei.
+- **Start-Bundle 955 kB → 185 kB App-Code + 412 kB `vendor`** (gzip 290 → 54 + 130 kB): KaTeX wird erst beim Anzeigen einer
+  Formel geladen (`components/KatexFormula.tsx`), zod erst beim Import (`core/exchange/format.ts` ohne zod). Der
+  `vendor`-Chunk (React, Router, Dexie) bleibt über Releases gleich, ein Update lädt nur den App-Code neu.
+- Tests: 301 (vorher 245) — `pulsepicker.test.ts`, `raster.test.ts`, `plausibility.test.ts`, ID-Neuvergabe, Probenfeld,
+  w₀-Vorbelegung/Schalter, Migration 3 → 4 (Datenbank und Datei), CSV-Spalten, Druckzeilen, Rechner-Übernahme.
+
+## Stand 0.13 (umgesetzt 2026-12-08)
+Quelle: Auswertung der Einträge aus dem Laborbetrieb (Logbuch, Protokolle, Python-Planungsvorlagen), siehe
+`docs/10_backlog-aus-laborbetrieb.md` (Stand 20261208).
+- **Teilfelder statt eines Rasters** (`params.teilfelder`, `src/core/teilfelder.ts`): je Versuch beliebig viele Teilfelder
+  (A, B1, D1 …) mit Objekt (Punkt/Linie/Quadrat + Größe), festen Werten, Achsen x/y (Start/Δ/Anzahl oder **Werteliste**, neue
+  Größen Überfahrten, Pulsabstand, Hatch, „Δx = h“ mit v = Δx · f_eff), Kopien mit Versatz, Lage x₀/y₀, Notiz.
+- **Parameterplan**: eine Zeile pro Objekt mit E_p, P_avg, F₀/F₀(z), v, Δx, h, OL, N₂D, Netto-Zeit und Sollwert; Vorschau im
+  Versuch, CSV `JJJJMMTT_<ID>_tabelle_parameter.csv` (wie die Python-Vorlage) und **Laborblatt** (`#/druck/plan/<id>`) mit
+  Tages-Check zum Ausfüllen, Raster je Teilfeld und Abhak-Spalte. Höchstens 5000 Objekte.
+- **Schraffur** als Felder (Winkel, uni/bi, Winkelversatz, Füllung/Kontur, Skywriting, Weiteres) statt Freitext.
+- **Tages-Check** je Versuch: Fokus z₀ (Achsposition), Marken, Leistungskontrolle mit erwarteter Leistung und Abweichung.
+- **Leistungskurve** (Ausnahme von Regel 2): Stützpunkte Sollwert → P im PWR-Versuch (aus Excel einfügen), Sollwert für E_p
+  im Versuch (über „Bezug“), im Plan und im Rechner (Karte „Leistungskurve“, auch umgekehrt Sollwert → E_p).
+- **Vorlagen je Versuchsart** mit Platzhaltern `<…>`: neue und duplizierte Versuche starten damit; Warnung bei offenen
+  Platzhaltern (Versuch, Liste „⚠︎ offen“, Filter in „Alle Versuche“).
+- **Wärme** (Formelversion 1.3, `src/core/physics/thermal.ts`): κ = λ_th/(ρ c_p), t_P, l_th zwischen Pulsen und während τ,
+  l_th/w(z), Verweilzeit 2w/v — im Versuch (mit Werkstoff) und im Rechner. Werkstoff mit c_p und Belegen je Stoffwert.
+- **Datenschema 5:** Dexie-Version 5, Migration 4 → 5 in Datenbank und Datei (`params.raster` → `teilfelder[0]`, Vorlagen der
+  Seed-Arten), Export `schemaVersion: 5`; private Importdatei auf Schema 5 gehoben (Inhalt unverändert).
+- CSV: `raster` → `teilfelder`, `punkte`; neu `schraffur`, `kalibrierung`, `fokusZ0_mm`, `marken`, `leistungskontrolle`.
+- Layout (im Browser geprüft): Zweispaltige Felder nur, wenn jede Spalte ≥ 15rem breit wird (sonst blieb am 1024-px-Laptop
+  neben ±-Knopf und Einheit kein Platz für die Zahl); Detailspalte wächst nicht mehr mit breiten Tabellen (Parameterplan
+  scrollt waagerecht); Winkelfelder mit schmaler Einheit „°“.
+- Tests: 346 (vorher 310) — `teilfelder.test.ts` (Referenz B2-ABL-001 D1), `kalibrierung.test.ts`, `thermal.test.ts`,
+  `leistungskurve.test.ts`, Wertelisten, Platzhalter/Filter, Migration 4 → 5 (Datenbank und Datei), zod-Schema 5.
+
+## Plan 0.14
 - Akkumulationsmodell (z. B. Weber et al. 2014, Bauer et al. 2015) nur nach Bestätigung der Formel aus der Primärquelle;
-  Konvention der Diffusionslänge (√(κτ) vs. 2√(κτ)) dabei festlegen.
+  Konvention der Diffusionslänge (√(κτ) vs. 2√(κτ)) dabei festlegen (0.13 nutzt √(κt)).
+- Rückmeldungen aus dem Laborbetrieb mit 0.13 (Parameterplan, Laborblatt, Tages-Check) einarbeiten.
 
 ## Entscheidungen
+- **Teilfelder statt eines Rasters** (0.13): Die Versuche hatten mehrere Bereiche mit eigenen festen Werten (z. B. A mit N = 1,
+  D1 mit Quadraten); ein Raster je Versuch reichte nicht. Die Parameter oben bleiben die Grundeinstellung, Teilfelder
+  überschreiben einzelne Werte. Der Plan wird berechnet, nicht gespeichert (keine Doppelung, Formeln bleiben an einer Stelle).
+- **Leistungskurve als Ausnahme von Regel 2** (0.13, Entscheidung des Nutzers): Nur die Stützpunkte Sollwert → P zum
+  Umrechnen, linear, ohne Extrapolation; die Messdatei bleibt maßgeblich. Die Kurve hängt am PWR-Versuch und wird über
+  „Bezug“ gefunden, damit klar ist, welche Kalibrierung ein Versuch nutzt.
+- **Wärmewerte nicht im Snapshot** (0.13): Sie hängen vom Werkstoff ab (κ), nicht nur von den Versuchsparametern;
+  Formelversion 1.3 lässt die Snapshot-Werte daher unverändert.
+- **Platzhalter `<…>` statt Pflichtfelder** (0.13): Die Vorlage bleibt Freitext; offene Platzhalter werden nur gemeldet
+  (Versuch, Liste, Filter), damit am Laser nichts blockiert.
+- **ID folgt Reihe/Art bis zum Export** (0.12) statt Art als Pflichtfeld vor dem Anlegen: Der häufigste Fehler war eine
+  Standard-Art der Reihe, die nicht passte. Automatisch neu vergeben wird nur eine ID, die zum bisherigen Präfix passte; alte
+  IDs (`B1-Si-001`) und fixierte IDs bleiben. Die frei gewordene Nummer des alten Präfixes kann wieder vergeben werden – die ID
+  hat das Gerät noch nicht verlassen; bei Erwähnungen in Notizen oder Bezügen fragt die App vorher.
+- **Pulspicker: P_avg gilt nach dem Pulspicker** (0.12): So misst der Leistungsmesskopf am Werkstück; E_p = P_avg / f_eff.
+  Grenzwerte: f_rep,min/max gegen die Grundfrequenz, P_max gegen E_p · f_rep (Last der Quelle). Formelversion 1.2; ohne
+  Teiler identisch zu 1.1, `fEff`/`pAvgGrund` stehen nur mit Pulspicker im Snapshot.
+- **Raster als Beschreibung im Versuch** (0.12), nicht als Matrix: Ein Raster liegt auf einem Probenfeld und ist ein Versuch;
+  die Matrix erzeugt dagegen getrennte Versuche. Die Parameter oben bleiben die Grundeinstellung.
+- **`brauchtW0` an der Versuchsart plus Schalter am Versuch** (0.12): Die Art regelt den Normalfall (PWR ohne w₀), der Schalter
+  einzelne Versuche. `w0Quelle = 'keine'` macht die Absicht im Export sichtbar (statt einfach leer).
+- **Messaufbau als eigene Felder, Messwerte bleiben draußen** (0.12): Nur Messgerät, Ort, Sollgröße/-werte und der Dateiname
+  der Kurve (harte Regel 2: keine Messergebnisse in der App).
+- **Schemaversion 4 trotz nur optionaler Felder** (0.12): Die neuen w₀-Quellen würden in einer App mit Schema 3 als ungültig
+  verworfen; mit Schema 4 lehnt die alte App die Datei sichtbar ab („App aktualisieren“).
 - **`idFixiert` statt `createdAt > lastExportAt`** (0.11): `lastExportAt` gilt nur für ein Gerät, und die Uhren der Geräte gehen
   verschieden. Das Feld wird beim Export/Hauptlogbuch-Speichern und beim Import gesetzt, ohne `updatedAt` zu ändern (kein
   Merge-Effekt). Nach einem abgebrochenen Teilen-Dialog wird nicht fixiert.

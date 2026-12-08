@@ -1,8 +1,11 @@
 # 04 — Formeln und Test-Referenzwerte
 
 Annahmen: Gauß-Strahl (TEM00, ggf. mit M²), Gauß-förmiges Zeitprofil, τ = FWHM. Alle Größen in SI.
-`formelVersion = "1.1"` (bei Änderung hochzählen, wird im Versuchs-Snapshot gespeichert).
+`formelVersion = "1.3"` (bei Änderung hochzählen, wird im Versuchs-Snapshot gespeichert).
 1.0 → 1.1 (v0.9): Burst-Modus. Ohne Burst (n < 2) sind alle Werte identisch zu 1.0.
+1.1 → 1.2 (v0.12): Pulspicker-Teiler. Ohne Teiler (N_PP < 2) sind alle Werte identisch zu 1.1.
+1.2 → 1.3 (v0.13): Wärmekenngrößen, Leistungskurve, Objektzeiten im Parameterplan. Die Snapshot-Werte sind identisch zu 1.2
+(die neuen Größen hängen vom Werkstoff ab bzw. gehören zum Plan und werden nicht im Snapshot gespeichert).
 
 ## Puls und Leistung
 | Größe | Formel |
@@ -56,7 +59,7 @@ Quelle Effizienzmodell: Neuenschwander et al., LiM 2013 / ICALEO 2010. Anzeige i
 n Sub-Pulse im Abstand $\Delta t = 1/f_{burst}$ bilden einen Burst; Bursts folgen mit $f_{rep}$.
 **$E_p = P_{avg}/f_{rep}$ ist die Burst-Energie** $E_{burst}$ (so misst ein Leistungsmesskopf). Burst aktiv ab n ≥ 2 (gerundet).
 
-Annahmen: Energie gleichmäßig auf die Sub-Pulse verteilt; Sub-Pulse zeitlich getrennt ($\Delta t \gg 	au$) und im
+Annahmen: Energie gleichmäßig auf die Sub-Pulse verteilt; Sub-Pulse zeitlich getrennt ($\Delta t \gg \tau$) und im
 Abtrag unabhängig (keine Abschirmung durch Plasma/Partikel, keine Wärmeakkumulation). Ansatz: Abtragsmodell pro Sub-Puls,
 wie im Burst-Modell nach Neuenschwander et al. — **Quelle prüfen und Citekey ergänzen (TODO: verifizieren).**
 
@@ -69,12 +72,98 @@ wie im Burst-Modell nach Neuenschwander et al. — **Quelle prüfen und Citekey 
 | Spitzenleistung, Intensität | mit $E_{sub}$ statt $E_p$ |
 | Kraterdurchmesser | wie oben mit $F_{0,sub}$ |
 | Tiefe pro Burst | $z_{burst} = n\,\delta\ln(F_{0,sub}/F_{th})$ |
-| Volumen pro Burst | $V_{burst} = n\,	frac{\pi w_0^2\delta}{4}\ln^2(F_{0,sub}/F_{th})$ |
-| Spezifische Abtragsrate | $\dot V/P = 	frac{\delta}{2F_{0,sub}}\ln^2(F_{0,sub}/F_{th})$ |
+| Volumen pro Burst | $V_{burst} = n\,\tfrac{\pi w_0^2\delta}{4}\ln^2(F_{0,sub}/F_{th})$ |
+| Spezifische Abtragsrate | $\dot V/P = \tfrac{\delta}{2F_{0,sub}}\ln^2(F_{0,sub}/F_{th})$ |
 | Optimale Burst-Energie | $E_{burst,opt} = n\,e^2F_{th}\,\pi w_0^2/2$ (jeder Sub-Puls bei $F_{0,opt}$) |
 
 Scan-Größen ($\Delta x$, $OL$, $N_{1D}$, $N_{2D}$) beziehen sich auf Bursts (Folgefrequenz $f_{rep}$). Bei Defokus gilt
 wie oben $w(z)$ statt $w_0$.
+
+## Pulspicker (ab Formelversion 1.2)
+Die Quelle läuft mit der Grundfrequenz $f_{rep}$; der Pulspicker lässt jeden $N_{PP}$-ten Puls (bzw. Burst) durch
+($N_{PP}$ ganzzahlig, gerundet; < 2 = kein Pulspicker). Die Pulsenergie bleibt die der Grundfrequenz.
+**$P_{avg}$ ist die Leistung nach dem Pulspicker** (so misst ein Leistungsmesskopf am Werkstück).
+
+| Größe | Formel |
+|---|---|
+| Effektive Repetitionsrate | $f_{eff} = f_{rep}/N_{PP}$ |
+| Pulsenergie | $E_p = P_{avg}/f_{eff}$ bzw. $P_{avg} = E_p\,f_{eff}$ |
+| Pulsabstand | $\Delta x = v/f_{eff}$ (damit auch $OL$, $N_{1D}$, $N_{2D}$) |
+| Leistung der Quelle bei Grundfrequenz | $P_{grund} = E_p\,f_{rep}$ (Vergleich mit $P_{max}$) |
+
+Grenzwerte $f_{rep,min/max}$ gelten für $f_{rep}$ (z. B. 300 kHz / 30 = 10 kHz ist zulässig, auch wenn 10 kHz unter
+$f_{rep,min}$ liegt).
+
+### Pulspicker-Referenzwerte (obige Eingabe + $N_{PP}$ = 4; $P_{avg}$ = 10 W nach dem Pulspicker)
+| Ergebnis | Wert |
+|---|---|
+| $f_{eff}$ | 50 kHz |
+| $E_p$ | 200 µJ |
+| $P_{grund}$ | 40 W |
+| $F_0$ | 74,031 J/cm² (= 4 · $F_0$ ohne Pulspicker) |
+| $\Delta x$ | 20 µm |
+| $OL$ | 0,23748 |
+| $N_{1D}$ / $N_{2D}$ | 1,3114 / 2,7016 |
+
+## Wärme (ab Formelversion 1.3)
+Modellfreie Größenordnungen zur Einschätzung der Wärmeakkumulation, **keine Temperatur**. Ein Akkumulationsmodell folgt erst
+nach Prüfung der Primärquelle. Konvention $l_{th} = \sqrt{\kappa t}$ (manche Autoren: $2\sqrt{\kappa t}$).
+
+| Größe | Formel |
+|---|---|
+| Temperaturleitfähigkeit | $\kappa = \lambda_{th}/(\rho\,c_p)$ |
+| Pulsperiode | $t_P = 1/f_{eff}$ |
+| Diffusionslänge zwischen zwei Pulsen | $l_{th} = \sqrt{\kappa\,t_P}$ |
+| Diffusionslänge während der Pulsdauer | $l_{th,\tau} = \sqrt{\kappa\,\tau}$ |
+| Verhältnis | $l_{th}/w(z)$ (≪ 1: Wärme bleibt im Spot, Akkumulation möglich; > 1: verteilt sich) |
+| Verweilzeit | $t_v = 2w(z)/v$ |
+
+### Wärme-Referenzwerte (Tests mit rel. Toleranz 1e-6)
+$\lambda_{th}$ = 1,38 W/(m·K), $\rho$ = 2200 kg/m³, $c_p$ = 750 J/(kg·K), $f$ = 300 kHz, $\tau$ = 290 fs, $w_0$ = 7,73 µm, $v$ = 0,6 m/s.
+
+| Ergebnis | Wert |
+|---|---|
+| $\kappa$ | 8,363636·10⁻⁷ m²/s (0,8364 mm²/s) |
+| $t_P$ | 3,333333 µs |
+| $l_{th}$ | 1,669694 µm |
+| $l_{th,\tau}$ | 0,4924890 nm |
+| $l_{th}/w_0$ | 0,2160018 |
+| $t_v$ | 25,76667 µs |
+
+## Leistungskurve (ab Formelversion 1.3)
+Ausnahme von Regel 2 (CLAUDE.md): Ein PWR-Versuch kann die Stützpunkte seiner Leistungskurve (Sollwert $U$ → gemessene
+mittlere Leistung $P$) speichern, damit die App eine Ziel-Pulsenergie in den Sollwert umrechnet. Die Frequenz der Kurve
+$f_K$ ist $f_{eff}$ des Kalibrierversuchs. Zwischen den Stützpunkten linear, **keine Extrapolation**; die Umkehrung nur bei
+streng steigender Kurve. $E_p$ ist die Pulsenergie an der Quelle (wie im Versuch eingegeben, vor der Abschwächung $T$).
+
+| Größe | Formel |
+|---|---|
+| Leistung beim Sollwert | $P(U)$ linear zwischen den Stützpunkten |
+| Sollwert für Pulsenergie | $U = P^{-1}(E_p\,f_K)$ |
+| Pulsenergie beim Sollwert | $E_p = P(U)/f_K$ |
+| Abweichung Kontrollmessung | $P_{gemessen}/P_{erwartet} - 1$ |
+
+Referenz: $U$ = 1 / 2 / 3 V → $P$ = 0,1 / 0,5 / 1,2 W, $f_K$ = 300 kHz. $E_p$ = 2 µJ → 0,6 W → $U$ = 2,142857 V;
+$U$ = 2,5 V → 0,85 W → $E_p$ = 2,833333 µJ; 5 µJ (1,5 W) → außerhalb (leer).
+
+## Parameterplan (Teilfelder, ab 0.13)
+Je Objekt: Parameter = Grundeinstellung ← feste Werte ← Achswerte (siehe docs/03), dann die Formeln oben mit $f_{eff}$.
+Gesetzter Pulsabstand: $v = \Delta x\,f_{eff}$. Netto-Bearbeitungszeit je Objekt (ohne Sprung-, Beschleunigungs- und
+Wartezeiten):
+
+| Objekt | Zeit |
+|---|---|
+| Punkt | $t = N_{\ddot u}\,N/f_{eff}$ |
+| Linie (Länge $L$) | $t = N_{\ddot u}\,L/v$ |
+| Quadrat (Kante $a$) | $t = N_{\ddot u}\,a^2/(v\,h)$ |
+
+### Referenz B2-ABL-001, Teilfeld D1
+$w_0$ = 7,73 µm, $f$ = 300 kHz, Quadrat $a$ = 0,4 mm, $N_{\ddot u}$ = 5, $\Delta x = h$:
+
+| $E_p$ / $\Delta x = h$ | $F_0$ | $v$ | $OL$ | $N_{2D}$ | $t$ |
+|---|---|---|---|---|---|
+| 4 µJ / 2 µm | 4,261683 J/cm² | 600 mm/s | 0,8706339 | 46,92982 | 0,6666667 s |
+| 8 µJ / 4 µm | 8,523366 J/cm² | 1200 mm/s | 0,7412678 | 11,73245 | 0,1666667 s |
 
 ## Auswertehilfen (Fit)
 - **D²-Methode (Liu):** $D^2 = 2w_0^2\ln(E_p) - 2w_0^2\ln(E_{th})$. Lineare Regression $D^2$ gegen $\ln E_p$:

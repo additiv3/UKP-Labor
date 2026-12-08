@@ -13,6 +13,7 @@ export const MATRIX_FIELDS = {
   pAvg: { label: 'Mittlere Leistung', symbol: 'P_avg', quantity: 'power' },
   transmission: { label: 'Abschwächung', symbol: 'T', quantity: 'fraction' },
   fRep: { label: 'Repetitionsrate', symbol: 'f_rep', quantity: 'frequency' },
+  ppTeiler: { label: 'Pulspicker-Teiler', symbol: 'N_PP', quantity: 'none' },
   nPulse: { label: 'Pulse pro Ort', symbol: 'N', quantity: 'none' },
   ueberfahrten: { label: 'Überfahrten', symbol: 'N_ü', quantity: 'none' },
   v: { label: 'Scangeschwindigkeit', symbol: 'v', quantity: 'velocity' },
@@ -93,9 +94,13 @@ export interface MatrixContext {
 
 type NewExperiment = Omit<Experiment, 'id' | 'createdAt' | 'updatedAt' | 'deviceId' | 'deleted' | 'idFixiert'>;
 
-/** Vorlage (Anlage, Probe, Parameter, Tags) mit Werten aus dem Gitter überschreiben; fortlaufende IDs mit der Art. */
+/**
+ * Vorlage (Anlage, Probe, Parameter, Bezug, Messaufbau, Tags) mit Werten aus dem Gitter überschreiben; fortlaufende IDs
+ * mit der Art.
+ */
 export function buildMatrix(
-  template: Pick<Experiment, 'systemId' | 'laserId' | 'optikId' | 'scannerId' | 'stationId' | 'strahlengangId' | 'sampleId' | 'materialId' | 'params' | 'tags'>,
+  template: Pick<Experiment, 'systemId' | 'laserId' | 'optikId' | 'scannerId' | 'stationId' | 'strahlengangId' | 'sampleId' | 'materialId' | 'params' | 'tags'> &
+    Partial<Pick<Experiment, 'bezug' | 'messung'>>,
   axes: readonly MatrixAxis[],
   ctx: MatrixContext,
 ): NewExperiment[] {
@@ -122,6 +127,8 @@ export function buildMatrix(
       sampleId: template.sampleId,
       materialId: template.materialId,
       params,
+      ...(template.bezug?.length ? { bezug: [...template.bezug] } : {}),
+      ...(template.messung ? { messung: structuredClone(template.messung) } : {}),
       abgeleitet: experimentSnapshot(params),
       tags,
       status: 'geplant',
