@@ -16,7 +16,7 @@ Status: ☐ offen · ◐ in Arbeit · ☑ fertig. Nach jedem Meilenstein aktuali
 | 0.10 | Anlagenmodul: mehrere Laser und Bearbeitungsstationen je Anlage, Wellenlängen mit eigenen Grenzwerten, Strahlengänge, Status, Belege (unbestätigt/Quelle), Übersicht Stationen × Wellenlängen; Datenschema 2; private Importdatei der Laboranlagen | ☑ |
 | 0.11 | Versuchsart in der Versuchs-ID (`<Reihe>-<Art>-<NNN>`), Versuchsarten als synchronisierte Entität, Proben-IDs (`FS-001`), ID-Schutz (`idFixiert`), Probenfeld, w₀ „gemessen“ mit Beleg, Station/Strahlengang im Versuch; Datenschema 3; Ablageort `04_Versuche/logbuch/` | ☑ |
 | 0.12 | Backlog aus dem Laborbetrieb (`docs/10_backlog-aus-laborbetrieb.md`): Versuchs-ID folgt Reihe/Art bis zum Export, Probenfeld-Prüfung, Probendicke in mm, Pulspicker-Teiler (Formelversion 1.2), Punkt-/Parameterraster, w₀-Quellen „übernommen“/„keine“, Versuchsart „braucht w₀“, Bezug auf Kalibrierversuche, Felder der Leistungsmessung; Datenschema 4; kleineres Start-Bundle | ☑ |
-| 0.13 | Versuchsplanung aus dem Laborbetrieb: Teilfelder mit Parameterplan (CSV, Laborblatt), Schraffur als Felder, Tages-Check, Leistungskurve (Sollwert aus E_p), Vorlagen mit Platzhalter-Warnung; Wärme: modellfreie Kenngrößen, Werkstofffeld c_p (Formelversion 1.3); Datenschema 5 | ☑ |
+| 0.13 | Versuchsplanung aus dem Laborbetrieb: Teilfelder mit Parameterplan (CSV, Laborblatt), Schraffur als Felder, Tages-Check, Leistungskurve (Sollwert aus E_p), Vorlagen mit Platzhalter-Warnung; Wärme: modellfreie Kenngrößen, Werkstofffeld c_p (Formelversion 1.3); Datenschema 5 · 0.13.1: Abhängigkeiten aktualisiert | ☑ |
 | 0.14 | Wärmeakkumulationsmodell nach bestätigter Primärquelle; weitere Punkte aus dem Laborbetrieb | ☐ |
 
 Hinweis: Export/Import (0.5) kommt bewusst früh, bevor echte Labordaten entstehen.
@@ -261,6 +261,15 @@ Quelle: Auswertung der Einträge aus dem Laborbetrieb (Logbuch, Protokolle, Pyth
   scrollt waagerecht); Winkelfelder mit schmaler Einheit „°“.
 - Tests: 346 (vorher 310) — `teilfelder.test.ts` (Referenz B2-ABL-001 D1), `kalibrierung.test.ts`, `thermal.test.ts`,
   `leistungskurve.test.ts`, Wertelisten, Platzhalter/Filter, Migration 4 → 5 (Datenbank und Datei), zod-Schema 5.
+
+## Stand 0.13.1 (2026-12-09, Wartung)
+- Abhängigkeiten innerhalb ihrer Versionsbereiche aktualisiert (`npm update --save`): u. a. Vite 8.4, Vitest 5.1.2,
+  ESLint 10.16, typescript-eslint 8.75, React Router 7.18.7. Keine Funktions-, Schema- oder Formeländerung.
+- Damit geschlossen: Hinweise zu `cross-spawn` und `terser` (nur Build-Werkzeuge). Offen bleiben `glob`/`minimatch` in
+  `workbox-build` (nur beim Build, betrifft nicht die ausgelieferte App); die von `npm audit` angebotene Lösung wäre ein
+  Rückschritt auf vite-plugin-pwa 1.1 und wird nicht übernommen.
+- TypeScript 7 bewusst nicht übernommen (großer Versionssprung, eigener Schritt).
+- Lint, 346 Tests und Build grün; Produktions-Build im Browser geprüft (Logbuch, Rechner, Formelsammlung, Einstellungen).
 
 ## Plan 0.14
 - Akkumulationsmodell (z. B. Weber et al. 2014, Bauer et al. 2015) nur nach Bestätigung der Formel aus der Primärquelle;

@@ -30,3 +30,4 @@ Zwei Repos (siehe `CLAUDE.md`):
 | v0.10.0 | 2026-11-19 | siehe Tag | siehe Tag |
 | v0.11.0 | 2026-11-23 | siehe Tag | siehe Tag |
 | v0.13.0 | 2026-12-08 | siehe Tag | siehe Tag (enthält 0.12, die nicht einzeln veröffentlicht wurde) |
+| v0.13.1 | 2026-12-09 | siehe Tag | siehe Tag (nur Abhängigkeiten aktualisiert) |
