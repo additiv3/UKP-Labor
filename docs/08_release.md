@@ -21,6 +21,8 @@ Zwei Repos (siehe `CLAUDE.md`):
   `git ls-files daten` muss dort leer sein. Der Build nutzt `daten/` nicht (nur `src/` und `public/`).
 - Aus Claude-Code-Cloud-Sitzungen lassen sich keine Tags pushen (Git-Proxy). Tags lokal oder auf GitHub setzen.
 - Cloud-Sitzungen arbeiten auf einem Branch `claude/…`; nach Abschluss in `main` des privaten Repos übernehmen.
+- Änderungen nur an Workflows oder Doku (ohne App-Code): ohne neue Version und ohne Tag ins öffentliche Repo übernehmen,
+  Commit mit Verweis auf den privaten Commit. Die App-Version bleibt gleich.
 
 ## Release-Historie
 | Version | Datum | Privat (Commit) | Öffentlich |

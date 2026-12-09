@@ -270,6 +270,10 @@ Quelle: Auswertung der Einträge aus dem Laborbetrieb (Logbuch, Protokolle, Pyth
   Rückschritt auf vite-plugin-pwa 1.1 und wird nicht übernommen.
 - TypeScript 7 bewusst nicht übernommen (großer Versionssprung, eigener Schritt).
 - Lint, 346 Tests und Build grün; Produktions-Build im Browser geprüft (Logbuch, Rechner, Formelsammlung, Einstellungen).
+- Nachtrag (gleicher Tag, ohne neue App-Version): Workflows `ci.yml` und `pages.yml` auf Actions mit Node-24-Laufzeit
+  (checkout v7, setup-node v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5), Build mit Node 24 statt 22.
+  Grund: Warnung „Node.js 20 is deprecated“ in den Actions-Läufen. upload-pages-artifact ≥ v4 lässt Dotfiles weg;
+  `dist/` enthält keine.
 
 ## Plan 0.14
 - Akkumulationsmodell (z. B. Weber et al. 2014, Bauer et al. 2015) nur nach Bestätigung der Formel aus der Primärquelle;
